@@ -1,0 +1,128 @@
+[
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/He_st.c.o -c /home/ofi/CompGeom_Homework/code/src/He_st.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/He_st.c",
+  "output": "CMakeFiles/geonum.dir/src/He_st.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/student_mesh.c.o -c /home/ofi/CompGeom_Homework/code/src/student_mesh.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/student_mesh.c",
+  "output": "CMakeFiles/geonum.dir/src/student_mesh.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/student_geometry.c.o -c /home/ofi/CompGeom_Homework/code/src/student_geometry.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/student_geometry.c",
+  "output": "CMakeFiles/geonum.dir/src/student_geometry.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -O2 -fno-fast-math -ffp-contract=off -o CMakeFiles/geonum.dir/src/predicates.c.o -c /home/ofi/CompGeom_Homework/code/src/predicates.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/predicates.c",
+  "output": "CMakeFiles/geonum.dir/src/predicates.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/student_hilbert.c.o -c /home/ofi/CompGeom_Homework/code/src/student_hilbert.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/student_hilbert.c",
+  "output": "CMakeFiles/geonum.dir/src/student_hilbert.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/student_delaunay.c.o -c /home/ofi/CompGeom_Homework/code/src/student_delaunay.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/student_delaunay.c",
+  "output": "CMakeFiles/geonum.dir/src/student_delaunay.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/student_alpha.c.o -c /home/ofi/CompGeom_Homework/code/src/student_alpha.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/student_alpha.c",
+  "output": "CMakeFiles/geonum.dir/src/student_alpha.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/student_refinement.c.o -c /home/ofi/CompGeom_Homework/code/src/student_refinement.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/student_refinement.c",
+  "output": "CMakeFiles/geonum.dir/src/student_refinement.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/student_triangulation.c.o -c /home/ofi/CompGeom_Homework/code/src/student_triangulation.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/student_triangulation.c",
+  "output": "CMakeFiles/geonum.dir/src/student_triangulation.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/student_spatial_search.c.o -c /home/ofi/CompGeom_Homework/code/src/student_spatial_search.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/student_spatial_search.c",
+  "output": "CMakeFiles/geonum.dir/src/student_spatial_search.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/HeObject.c.o -c /home/ofi/CompGeom_Homework/code/src/HeObject.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/HeObject.c",
+  "output": "CMakeFiles/geonum.dir/src/HeObject.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/HeOperations.c.o -c /home/ofi/CompGeom_Homework/code/src/HeOperations.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/HeOperations.c",
+  "output": "CMakeFiles/geonum.dir/src/HeOperations.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/HeGetters.c.o -c /home/ofi/CompGeom_Homework/code/src/HeGetters.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/HeGetters.c",
+  "output": "CMakeFiles/geonum.dir/src/HeGetters.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/project_display.c.o -c /home/ofi/CompGeom_Homework/code/src/project_display.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/project_display.c",
+  "output": "CMakeFiles/geonum.dir/src/project_display.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build",
+  "command": "/usr/bin/gcc -Dgeonum_EXPORTS -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -fPIC -Wall -Wextra -pedantic -Wshadow -fopenmp -o CMakeFiles/geonum.dir/src/project_solver.c.o -c /home/ofi/CompGeom_Homework/code/src/project_solver.c",
+  "file": "/home/ofi/CompGeom_Homework/code/src/project_solver.c",
+  "output": "CMakeFiles/geonum.dir/src/project_solver.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build/exec",
+  "command": "/usr/bin/gcc  -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -Wall -Wextra -pedantic -Wshadow -o CMakeFiles/0_example_viewer.dir/0_example_viewer.c.o -c /home/ofi/CompGeom_Homework/code/exec/0_example_viewer.c",
+  "file": "/home/ofi/CompGeom_Homework/code/exec/0_example_viewer.c",
+  "output": "exec/CMakeFiles/0_example_viewer.dir/0_example_viewer.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build/exec",
+  "command": "/usr/bin/gcc  -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -Wall -Wextra -pedantic -Wshadow -o CMakeFiles/1_triangulation.dir/1_triangulation.c.o -c /home/ofi/CompGeom_Homework/code/exec/1_triangulation.c",
+  "file": "/home/ofi/CompGeom_Homework/code/exec/1_triangulation.c",
+  "output": "exec/CMakeFiles/1_triangulation.dir/1_triangulation.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build/exec",
+  "command": "/usr/bin/gcc  -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -Wall -Wextra -pedantic -Wshadow -o CMakeFiles/2_ashape_adaptation.dir/2_ashape_adaptation.c.o -c /home/ofi/CompGeom_Homework/code/exec/2_ashape_adaptation.c",
+  "file": "/home/ofi/CompGeom_Homework/code/exec/2_ashape_adaptation.c",
+  "output": "exec/CMakeFiles/2_ashape_adaptation.dir/2_ashape_adaptation.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build/exec",
+  "command": "/usr/bin/gcc  -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -Wall -Wextra -pedantic -Wshadow -o CMakeFiles/3_1_distance_queries.dir/3_1_distance_queries.c.o -c /home/ofi/CompGeom_Homework/code/exec/3_1_distance_queries.c",
+  "file": "/home/ofi/CompGeom_Homework/code/exec/3_1_distance_queries.c",
+  "output": "exec/CMakeFiles/3_1_distance_queries.dir/3_1_distance_queries.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build/exec",
+  "command": "/usr/bin/gcc  -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -Wall -Wextra -pedantic -Wshadow -o CMakeFiles/3_2_intersection_queries.dir/3_2_intersection_queries.c.o -c /home/ofi/CompGeom_Homework/code/exec/3_2_intersection_queries.c",
+  "file": "/home/ofi/CompGeom_Homework/code/exec/3_2_intersection_queries.c",
+  "output": "exec/CMakeFiles/3_2_intersection_queries.dir/3_2_intersection_queries.c.o"
+},
+{
+  "directory": "/home/ofi/CompGeom_Homework/build/exec",
+  "command": "/usr/bin/gcc  -I/home/ofi/CompGeom_Homework/code/include -g -std=gnu11 -Wall -Wextra -pedantic -Wshadow -o CMakeFiles/4_complete_project.dir/4_complete_project.c.o -c /home/ofi/CompGeom_Homework/code/exec/4_complete_project.c",
+  "file": "/home/ofi/CompGeom_Homework/code/exec/4_complete_project.c",
+  "output": "exec/CMakeFiles/4_complete_project.dir/4_complete_project.c.o"
+}
+]

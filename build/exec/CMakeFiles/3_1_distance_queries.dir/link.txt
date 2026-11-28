@@ -1,0 +1,1 @@
+/usr/bin/gcc -g -Wl,--dependency-file=CMakeFiles/3_1_distance_queries.dir/link.d CMakeFiles/3_1_distance_queries.dir/3_1_distance_queries.c.o -o 3_1_distance_queries  -Wl,-rpath,/home/ofi/CompGeom_Homework/build ../libgeonum.so /usr/lib/x86_64-linux-gnu/libglfw.so.3.4 /usr/lib/x86_64-linux-gnu/libGLX.so /usr/lib/x86_64-linux-gnu/libOpenGL.so -lm

@@ -1,0 +1,1 @@
+/usr/bin/gcc -g -Wl,--dependency-file=CMakeFiles/0_example_viewer.dir/link.d CMakeFiles/0_example_viewer.dir/0_example_viewer.c.o -o 0_example_viewer  -Wl,-rpath,/home/ofi/CompGeom_Homework/build ../libgeonum.so /usr/lib/x86_64-linux-gnu/libglfw.so.3.4 /usr/lib/x86_64-linux-gnu/libGLX.so /usr/lib/x86_64-linux-gnu/libOpenGL.so -lm

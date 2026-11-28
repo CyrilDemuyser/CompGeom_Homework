@@ -1,0 +1,40 @@
+file(REMOVE_RECURSE
+  "CMakeFiles/geonum.dir/link.d"
+  "CMakeFiles/geonum.dir/src/HeGetters.c.o"
+  "CMakeFiles/geonum.dir/src/HeGetters.c.o.d"
+  "CMakeFiles/geonum.dir/src/HeObject.c.o"
+  "CMakeFiles/geonum.dir/src/HeObject.c.o.d"
+  "CMakeFiles/geonum.dir/src/HeOperations.c.o"
+  "CMakeFiles/geonum.dir/src/HeOperations.c.o.d"
+  "CMakeFiles/geonum.dir/src/He_st.c.o"
+  "CMakeFiles/geonum.dir/src/He_st.c.o.d"
+  "CMakeFiles/geonum.dir/src/predicates.c.o"
+  "CMakeFiles/geonum.dir/src/predicates.c.o.d"
+  "CMakeFiles/geonum.dir/src/project_display.c.o"
+  "CMakeFiles/geonum.dir/src/project_display.c.o.d"
+  "CMakeFiles/geonum.dir/src/project_solver.c.o"
+  "CMakeFiles/geonum.dir/src/project_solver.c.o.d"
+  "CMakeFiles/geonum.dir/src/student_alpha.c.o"
+  "CMakeFiles/geonum.dir/src/student_alpha.c.o.d"
+  "CMakeFiles/geonum.dir/src/student_delaunay.c.o"
+  "CMakeFiles/geonum.dir/src/student_delaunay.c.o.d"
+  "CMakeFiles/geonum.dir/src/student_geometry.c.o"
+  "CMakeFiles/geonum.dir/src/student_geometry.c.o.d"
+  "CMakeFiles/geonum.dir/src/student_hilbert.c.o"
+  "CMakeFiles/geonum.dir/src/student_hilbert.c.o.d"
+  "CMakeFiles/geonum.dir/src/student_mesh.c.o"
+  "CMakeFiles/geonum.dir/src/student_mesh.c.o.d"
+  "CMakeFiles/geonum.dir/src/student_refinement.c.o"
+  "CMakeFiles/geonum.dir/src/student_refinement.c.o.d"
+  "CMakeFiles/geonum.dir/src/student_spatial_search.c.o"
+  "CMakeFiles/geonum.dir/src/student_spatial_search.c.o.d"
+  "CMakeFiles/geonum.dir/src/student_triangulation.c.o"
+  "CMakeFiles/geonum.dir/src/student_triangulation.c.o.d"
+  "libgeonum.pdb"
+  "libgeonum.so"
+)
+
+# Per-language clean rules from dependency scanning.
+foreach(lang C)
+  include(CMakeFiles/geonum.dir/cmake_clean_${lang}.cmake OPTIONAL)
+endforeach()

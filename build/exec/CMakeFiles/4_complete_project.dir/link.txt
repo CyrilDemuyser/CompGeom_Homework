@@ -1,0 +1,1 @@
+/usr/bin/gcc -g -Wl,--dependency-file=CMakeFiles/4_complete_project.dir/link.d CMakeFiles/4_complete_project.dir/4_complete_project.c.o -o 4_complete_project  -Wl,-rpath,/home/ofi/CompGeom_Homework/build ../libgeonum.so /usr/lib/x86_64-linux-gnu/libglfw.so.3.4 /usr/lib/x86_64-linux-gnu/libGLX.so /usr/lib/x86_64-linux-gnu/libOpenGL.so -lm

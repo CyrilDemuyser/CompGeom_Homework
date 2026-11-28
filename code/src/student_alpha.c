@@ -109,7 +109,6 @@ int alpha_filter_local(mesh_st *mesh, alpha_method_t method){
     uint8_t *to_delete = malloc(sizeof(uint8_t) * mesh->nelems);
 
     for (uint32_t t = 0; t < mesh->nelems; ++t) { // examine every triangle
-
         double R = triangle_circumradius(mesh, t);
         double alpha_T = triangle_local_alpha(mesh, t, method);
         if (R > alpha_T) {

@@ -1,0 +1,1 @@
+/usr/bin/gcc -g -Wl,--dependency-file=CMakeFiles/2_ashape_adaptation.dir/link.d CMakeFiles/2_ashape_adaptation.dir/2_ashape_adaptation.c.o -o 2_ashape_adaptation  -Wl,-rpath,/home/ofi/CompGeom_Homework/build ../libgeonum.so /usr/lib/x86_64-linux-gnu/libglfw.so.3.4 /usr/lib/x86_64-linux-gnu/libGLX.so /usr/lib/x86_64-linux-gnu/libOpenGL.so -lm
