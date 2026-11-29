@@ -9,6 +9,8 @@
 
 // Documentation can be found in student_triangulation.h
 
+// Revision of concepts : "Voronoi diagram, Delaunay and Alpha complexes: A Visual Intro [Ondřej Draganov]"
+// link → https://www.youtube.com/watch?v=-XCVn73p3xs
 
 /*
 REASONMENT BEHIND THESE FUNCTIONS:
@@ -27,9 +29,9 @@ SEQUENCE OF OPERATIONS:
 → Order the points spatially to improve the efficiency of subsequent searches.
 5. Insert points one by one             :   stochastic_visibility_walk() → grow_cavity_BFS() → retriangulating()
 → Locate each point, identify the triangles to remove, and create new triangles around it.
-6. Remove ghost triangles                :   discard_ghost()
+6. Remove ghost triangles               :   discard_ghost()
 → Keep the final triangulation of the actual input points.
-7. Optional: Check Delaunay condition    :   check_empty_circles()
+7. Optional: Check Delaunay condition   :   check_empty_circles()
 → Ensure that the triangulation remains valid and efficient as points are added.
 */
 
