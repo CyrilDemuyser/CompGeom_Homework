@@ -3,9 +3,11 @@
 #include "student_alpha.h"
 #include "He_st.h"
 
+// ======== NAIVE BASELINE =========
+
 // Initialize the target size field using the current experimental formula
 // First naive Chew refinement implementation
-static int initialize_size_field(mesh_st *mesh){
+static int initialize_naive_size_field(mesh_st *mesh){
     mesh->size_field = malloc(
         (size_t)mesh->nnodes * sizeof(*mesh->size_field)
     );
@@ -28,10 +30,8 @@ static int initialize_size_field(mesh_st *mesh){
         double x = mesh->nodes[2 * v];
         double y = mesh->nodes[2 * v + 1];
 
-        double r = hypot(x - 0.5, y - 0.75);
-        double h = sqrt(
-            2.0 * pi * R * r / mesh->nnodes
-        );
+        double r = hypot(x - 0.5, y - 0.75); // the object is a disk centered around (0.5, 0.75)
+        double h = sqrt(2.0 * pi * R * r / mesh->nnodes);
 
         mesh->size_field[v] = c * h;
     }
@@ -41,6 +41,16 @@ static int initialize_size_field(mesh_st *mesh){
 // ↑ This is the simplified optimization of the alpha shape
 // → we need to implement a way to optimize the size field WITHOUT prior knowledge of the point set shape
     
+/*
+"We first implemented a naive adaptation strategy based on 
+a prescribed size field specific to the vortex test case.
+We then generalized the refinement using a Chew-inspired procedure that:
+- detects poorly shaped or oversized triangles,
+- checks whether their circumcenters encroach protected boundary segments,
+- and inserts either Steiner points or boundary split points accordingly.
+*/
+
+// ======== GENERALIZED REFINEMENT PIPELINE =========
 
 // Is this triangle too large or too badly shaped?
 static int triangle_is_bad(mesh_st *mesh, uint32_t T, double rho, double target_size){
