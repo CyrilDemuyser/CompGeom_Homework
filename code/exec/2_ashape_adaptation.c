@@ -212,7 +212,8 @@ int main(int argc, char** argv) {
         
         mesh_delete_elements(&mesh, to_delete);
         */
-        alpha_filter(&mesh, 0.05);
+       //alpha_filter(&mesh, 0.05);
+        alpha_filter_local(&mesh, ALPHA_AVERAGE);
 
         if (show_deleted_elems) {
             scene_add_mesh(mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, NULL, 0, 0);

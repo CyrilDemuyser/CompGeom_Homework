@@ -52,7 +52,22 @@ void mesh_triangulate(mesh_st * mesh) {
         fprintf(stderr, "Allocation de startHE impossible.\n");
         return;
     }
+    mesh->size_field = malloc((size_t)mesh->nnodes * sizeof(*mesh->size_field));
+    if (mesh->size_field == NULL) {
+        fprintf(stderr, "Allocation de size_field impossible.\n");
+        return;
+    }
+    const double R = 0.15;
+    const double pi = acos(-1.0);
+    const double c = 3.0;  // facteur de départ pour l'expérience
 
+    for (uint32_t v = 0; v < mesh->nnodes; ++v) {
+        double x = mesh->nodes[2 * v];
+        double y = mesh->nodes[2 * v + 1];
+        double r = hypot(x - 0.5, y - 0.75);
+        double h = sqrt(2.0 * pi * R * r / mesh->nnodes);
+        mesh->size_field[v] = c * h;
+    }
     for (uint32_t v = 0; v < mesh->nnodes; ++v)
         mesh->startHE[v] = UINT32_MAX;  // Aucune demi-arête associée pour l'instant
     // Create initial triangles

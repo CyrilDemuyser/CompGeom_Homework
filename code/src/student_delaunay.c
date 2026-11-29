@@ -270,8 +270,6 @@ uint32_t grow_cavity_BFS(mesh_st* mesh, double* point, uint32_t T0, uint32_t* ca
         that was previously outside the cavity
         */
         boundary->edges[boundary_count++] = current;
-        
-
         int next = get_he_next((int)current);
         /*
         WARNING: get_he_next() moves to the next half-edge around the same triangle,
