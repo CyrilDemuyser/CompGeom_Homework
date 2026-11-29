@@ -3,7 +3,44 @@
 #include "student_alpha.h"
 #include "He_st.h"
 
+// Initialize the target size field using the current experimental formula
+// First naive Chew refinement implementation
+static int initialize_size_field(mesh_st *mesh){
+    mesh->size_field = malloc(
+        (size_t)mesh->nnodes * sizeof(*mesh->size_field)
+    );
 
+    if (mesh->size_field == NULL) {
+        fprintf(stderr, "Allocation de size_field impossible.\n");
+        return -1;
+    }
+
+    /*
+    Info about current mesh : it's a "water droplet" that is going to be modified by a force field
+    → the target size depends on the distance from the assumed center of the water droplet
+    */
+
+    const double R = 0.15;
+    const double pi = acos(-1.0);
+    const double c = 3.0;
+
+    for (uint32_t v = 0; v < mesh->nnodes; ++v) {
+        double x = mesh->nodes[2 * v];
+        double y = mesh->nodes[2 * v + 1];
+
+        double r = hypot(x - 0.5, y - 0.75);
+        double h = sqrt(
+            2.0 * pi * R * r / mesh->nnodes
+        );
+
+        mesh->size_field[v] = c * h;
+    }
+
+    return 0;
+}
+// ↑ This is the simplified optimization of the alpha shape
+// → we need to implement a way to optimize the size field WITHOUT prior knowledge of the point set shape
+    
 
 // Is this triangle too large or too badly shaped?
 static int triangle_is_bad(mesh_st *mesh, uint32_t T, double rho, double target_size){
@@ -133,6 +170,12 @@ static int insert_steiner_point(...);
 
 // Main Chew refinement function.
 uint32_t mesh_adapt(mesh_st* mesh, double** fields, uint32_t const nfields){
+    // Initialize the target size field.
+    if (initialize_size_field(mesh) != 0) {
+        return 0;
+    }
+
+    // Do the refinement here later...
 
     // Helper to access the real data.
     double * nodes = mesh->nodes;

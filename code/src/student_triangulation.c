@@ -55,31 +55,7 @@ void mesh_triangulate(mesh_st * mesh) {
         return;
     }
 
-    // Info about current mesh (it's a water droplet that is going to be modified by a force field)
-    mesh->size_field = malloc((size_t)mesh->nnodes * sizeof(*mesh->size_field));
-    if (mesh->size_field == NULL) {
-        fprintf(stderr, "Allocation de size_field impossible.\n");
-        return;
-    }
-    /*
-    Here we need to hard-code the size field based on the distance from the center of the droplet.
-    The size field is a function of the distance from the center of the droplet
-    → This means we need PRIOR KNOWLEDGE of the droplet's shape and position!!
-    */
-    const double R = 0.15;
-    const double pi = acos(-1.0);
-    const double c = 3.0;  // facteur de départ pour l'expérience
-
-    for (uint32_t v = 0; v < mesh->nnodes; ++v) {
-        double x = mesh->nodes[2 * v];
-        double y = mesh->nodes[2 * v + 1];
-        double r = hypot(x - 0.5, y - 0.75);
-        double h = sqrt(2.0 * pi * R * r / mesh->nnodes);
-        mesh->size_field[v] = c * h;
-    }
-
-    // ↑ This is the simplified optimization of the alpha shape
-    // → we need to implement a way to optimize the size field WITHOUT prior knowledge of the point set shape
+    
     for (uint32_t v = 0; v < mesh->nnodes; ++v)
         mesh->startHE[v] = UINT32_MAX;  // Aucune demi-arête associée pour l'instant
 
@@ -92,6 +68,8 @@ void mesh_triangulate(mesh_st * mesh) {
     }
     //printf("Initial triangle created with %u elements.\n", mesh->nelems);
     //print_triangles(mesh);
+
+
     // Hilbert
     /* FROM COURSE LESSONS NOTES:
     •	2 points that are close in space, are not necessarily close in the the curve (might be far away along the “rope”, if we were to straighten it)
