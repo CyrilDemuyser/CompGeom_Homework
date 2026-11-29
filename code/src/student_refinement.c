@@ -6,12 +6,12 @@
 
 
 // Is this triangle too large or too badly shaped?
-static int triangle_is_bad(mesh_st *mesh, uint32_t T, uint32_t rho, uint32_t target_size){
-    uint32_t circumradius = triangle_circumradius(mesh, T);
+static int triangle_is_bad(mesh_st *mesh, uint32_t T, double rho, double target_size){
+    double circumradius = triangle_circumradius(mesh, T);
     if (circumradius > target_size) {
         return 1; // triangle is too large
     }
-    uint32_t distances[3];
+    double distances[3];
     uint32_t vertices[3];
     get_vertices_triangle(mesh, T, vertices);
     double *a = &mesh->nodes[2 * vertices[0]];
@@ -28,15 +28,15 @@ static int triangle_is_bad(mesh_st *mesh, uint32_t T, uint32_t rho, uint32_t tar
     distances[1] = sqrt((cx - bx) * (cx - bx) + (cy - by) * (cy - by));
     distances[2] = sqrt((ax - cx) * (ax - cx) + (ay - cy) * (ay - cy));
 
-    uint32_t longest_edge = distances[0];
-    if (distances[1] > longest_edge) {
-        longest_edge = distances[1];
+    double shortest_edge = distances[0];
+    if (distances[1] < shortest_edge) {
+        shortest_edge = distances[1];
     }
-    if (distances[2] > longest_edge) {
-        longest_edge = distances[2];
+    if (distances[2] < shortest_edge) {
+        shortest_edge = distances[2];
     }
 
-    if (rho > circumradius / longest_edge) {
+    if (circumradius / shortest_edge > rho) {
         return 1; // triangle is too badly shaped
     }
 
@@ -117,7 +117,7 @@ static int point_encroaches_segment(mesh_st const *mesh, double const *point, ui
 
     double ABx = B[0] - A[0];
     double ABy = B[1] - A[1];
-    double radius_squared = 1/4 * (ABx * ABx + ABy * ABy);
+    double radius_squared = 0.25 * (ABx * ABx + ABy * ABy);
 
     return distance_squared < radius_squared; // STRICTLY inside the circle (< and not <=)
     
