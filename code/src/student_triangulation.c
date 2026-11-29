@@ -120,22 +120,7 @@ void mesh_triangulate(mesh_st * mesh) {
             continue; // Skip the initial triangle vertices
         }
         uint32_t T_current = stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0);
-        T0 = T_current;
-        //printf("Point %u: Visibility walk returned triangle %u.\n", p, T0);
-        if (T_current == VERTEX_INFINITY) {
-            printf("Error in student_triangulation.c/%s: Visibility walk failed for point %u.\n", __FUNCTION__, p);
-            continue;
-        }
-
-        // Une fois cavity et boundary.edges alloués, le BFS remplit boundary.nedges.
-        uint32_t cavity_count = grow_cavity_BFS(
-            mesh, &mesh->nodes[2 * p], T_current, cavity, &boundary, in_cavity
-        );
-
-        // Après vérification des deux allocations :
-        retriangulating(mesh, p, cavity, &boundary, cavity_count);
-
-        
+        T0 = insert_point(mesh, p, cavity, in_cavity, &boundary, T_current);
     }
     free(boundary.outside);
     free(boundary.origin);

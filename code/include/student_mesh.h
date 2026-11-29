@@ -16,4 +16,6 @@ int remove_triangle(mesh_st* mesh, uint32_t T);
 
 int check_empty_circles(mesh_st *mesh);
 
+uint32_t insert_point(mesh_st* mesh, uint32_t p, uint32_t* cavity, uint32_t* in_cavity, boundary_st* boundary, uint32_t T0);
+
 #endif /* STUDENT_MESH_H */

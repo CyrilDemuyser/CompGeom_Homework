@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include "predicates.h"
+#include "student_delaunay.h"
 
 int mesh_allocate_triangles(mesh_st* mesh, uint32_t min_nelems){
     if (mesh->elems == NULL){
@@ -81,6 +82,17 @@ int remove_triangle(mesh_st* mesh, uint32_t T){
     
     mesh->nelems -= 1;
     return 0;
+}
+
+uint32_t insert_point(mesh_st* mesh, uint32_t p, uint32_t* cavity, uint32_t* in_cavity, boundary_st* boundary, uint32_t T0){
+    uint32_t T_current = stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0);
+    if (T_current == VERTEX_INFINITY) {
+            printf("Error in student_triangulation.c/%s: Visibility walk failed for point %u.\n", __FUNCTION__, p);
+            return -1;
+        }
+    uint32_t cavity_count = grow_cavity_BFS(mesh, &mesh->nodes[2 * p], T_current, cavity, boundary, in_cavity);
+    retriangulating(mesh, p, cavity, boundary, cavity_count);
+    return T_current;
 }
 
 

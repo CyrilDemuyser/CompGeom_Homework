@@ -5,19 +5,19 @@
 
 
 // Is this triangle too large or too badly shaped?
-static int triangle_is_bad(...);
+static int triangle_is_bad();
 
 
 // Compute circumcenter of a triangle
-static void triangle_circumcenter(...);
+static void triangle_circumcenter();
 
 
 // Check whether a candidate point encroaches a boundary segment
-static int point_encroaches_segment(...);
+static int point_encroaches_segment();
 
 
 // Insert a new Steiner point into the mesh
-static int insert_steiner_point(...);
+static int insert_steiner_point();
 
 
 // Main Chew refinement function.
