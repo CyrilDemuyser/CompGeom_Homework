@@ -1,6 +1,7 @@
 // section 1.7
 #include <stdlib.h>
 #include "student_alpha.h"
+#include "He_st.h"
 
 // Task 4
 static double distance(double const *A, double const *B){
@@ -12,7 +13,8 @@ static double distance(double const *A, double const *B){
 }
 
 double triangle_circumradius(mesh_st const *mesh, uint32_t t){
-    uint32_t *v = &mesh->elems[3 * t];
+    uint32_t vertices[3];
+    get_vertices_triangle(mesh, t, vertices);
 
     double const *A = &mesh->nodes[2 * v[0]];
     double const *B = &mesh->nodes[2 * v[1]];
