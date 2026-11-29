@@ -2,16 +2,6 @@
 #include "student_refinement.h"
 #include "student_alpha.h"
 
-// student_refinement.c
-
-#include "student_refinement.h"
-#include "student_alpha.h"
-#include "student_mesh.h"
-#include "student_delaunay.h"
-#include "predicates.h"
-#include <stdlib.h>
-#include <stdio.h>
-#include <math.h>
 
 
 // Is this triangle too large or too badly shaped?

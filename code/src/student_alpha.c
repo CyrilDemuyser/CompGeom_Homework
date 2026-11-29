@@ -51,11 +51,7 @@ void alpha_filter(mesh_st *mesh, double alpha){
 }
 
 // Task 5
-double triangle_local_alpha(
-    mesh_st const *mesh,
-    uint32_t t,
-    alpha_method_t method)
-{
+double triangle_local_alpha(mesh_st const *mesh, uint32_t t, alpha_method_t method){
     /*
     Computes the local alpha value for a triangle 
     based on the specified method (average, minimum, or maximum) 
@@ -68,7 +64,7 @@ double triangle_local_alpha(
     double alpha_k = mesh->size_field[v[2]];
 
     if (method == ALPHA_AVERAGE) {
-        return (alpha_i + alpha_j + alpha_k) / 3.0;
+        return (alpha_i + alpha_j + alpha_k) / 3;
     }
     
     if (method == ALPHA_MINIMUM) {
