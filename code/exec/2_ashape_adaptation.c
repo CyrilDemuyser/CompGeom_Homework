@@ -28,6 +28,23 @@
  * The better your mesh-adaptation is, the longer you'll be able to keep the surface.
  */
 
+ /*
+ Conceptually:
+
+student_triangulation.c
+    → builds Delaunay mesh
+
+student_alpha.c
+    → extracts alpha shape
+
+student_refinement.c
+    (→ defines target element size) naive option
+    → identifies bad triangles
+    → checks encroachment
+    → inserts Steiner points
+    → adapts mesh
+ */
+
 #ifdef _WIN32
     #include <windows.h>
 #else
