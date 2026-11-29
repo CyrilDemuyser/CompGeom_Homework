@@ -95,7 +95,36 @@ static int triangle_circumcenter(mesh_st const *mesh, uint32_t t, double *center
 
 
 // Check whether a candidate point encroaches a boundary segment
-static int point_encroaches_segment(...);
+static int point_encroaches_segment(mesh_st const *mesh, double const *point, uint32_t v0, uint32_t v1){
+    /*
+    Based on https://en.wikipedia.org/wiki/Delaunay_refinement#Algorithm :
+    The algorithm begins with a Delaunay triangulation of the input vertices and then consists of two main operations.
+    -   The midpoint of a segment with non-empty diametral circles is inserted into the triangulation.
+    -   The circumcenter of a poor-quality triangle is inserted into the triangulation, 
+        unless this circumcenter lies in the diametral circle of some segment. 
+        In this case, the encroached segment is split instead.
+    These operations are repeated until no poor-quality triangles exist and all segments are not encroached.
+    */
+    double const *A = &mesh->nodes[2 * v0];
+    double const *B = &mesh->nodes[2 * v1];
+
+    double Mx = 0.5 * (A[0] + B[0]);
+    double My = 0.5 * (A[1] + B[1]);
+
+    double dx = point[0] - Mx;
+    double dy = point[1] - My;
+    double distance_squared = dx*dx + dy*dy;
+
+    double ABx = B[0] - A[0];
+    double ABy = B[1] - A[1];
+    double radius_squared = 1/4 * (ABx * ABx + ABy * ABy);
+
+    return distance_squared < radius_squared; // STRICTLY inside the circle (< and not <=)
+    
+    /* We could technically calculate the distance from the point to the segment 
+    using distance() from student_alpha.c and compare it to half the length of the segment...
+    → but this is equivalent and computationally lighter (no square roots).*/
+}
 
 
 // Insert a new Steiner point into the mesh
