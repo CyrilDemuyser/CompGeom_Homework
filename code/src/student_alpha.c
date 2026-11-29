@@ -16,9 +16,9 @@ double triangle_circumradius(mesh_st const *mesh, uint32_t t){
     uint32_t vertices[3];
     get_vertices_triangle(mesh, t, vertices);
 
-    double const *A = &mesh->nodes[2 * v[0]];
-    double const *B = &mesh->nodes[2 * v[1]];
-    double const *C = &mesh->nodes[2 * v[2]];
+    double const *A = &mesh->nodes[2 * vertices[0]];
+    double const *B = &mesh->nodes[2 * vertices[1]];
+    double const *C = &mesh->nodes[2 * vertices[2]];
 
     double a = distance(B, C);
     double b = distance(C, A);
