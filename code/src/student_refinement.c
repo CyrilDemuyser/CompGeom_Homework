@@ -2,7 +2,35 @@
 #include "student_refinement.h"
 #include "student_alpha.h"
 
+// student_refinement.c
 
+#include "student_refinement.h"
+#include "student_alpha.h"
+#include "student_mesh.h"
+#include "student_delaunay.h"
+#include "predicates.h"
+#include <stdlib.h>
+#include <stdio.h>
+#include <math.h>
+
+
+// Is this triangle too large or too badly shaped?
+static int triangle_is_bad(...);
+
+
+// Compute circumcenter of a triangle
+static void triangle_circumcenter(...);
+
+
+// Check whether a candidate point encroaches a boundary segment
+static int point_encroaches_segment(...);
+
+
+// Insert a new Steiner point into the mesh
+static int insert_steiner_point(...);
+
+
+// Main Chew refinement function.
 uint32_t mesh_adapt(mesh_st* mesh, double** fields, uint32_t const nfields){
 
     // Helper to access the real data.

@@ -142,15 +142,6 @@ void mesh_triangulate(mesh_st * mesh) {
     free(hilbert_keys);
 }
 
-boundary_st mesh_get_boundary(mesh_st const * mesh) {
-    // Do the thing...
-    return (boundary_st){
-        .nodes=mesh->nodes,
-        .edges=NULL,
-        .nnodes=mesh->nnodes,
-        .nedges=0};
-}
-
 uint32_t mesh_delete_elements(mesh_st* mesh, uint8_t const * to_delete){
     for (int64_t T = (int64_t)mesh->nelems - 1; T >= 0; --T) { // iterate backwards because remove_triangle() replaces a deleted triangle with the LAST triangle
         if (to_delete[T]) { // if the triangle is marked for deletion
@@ -161,4 +152,42 @@ uint32_t mesh_delete_elements(mesh_st* mesh, uint8_t const * to_delete){
     }
 
     return mesh->nelems;
+}
+
+// This structure will become useful for the refinement part of the project, but is not used in the triangulation part
+boundary_st mesh_get_boundary(mesh_st const *mesh){
+    boundary_st boundary;
+
+    boundary.nodes = mesh->nodes;
+    boundary.nnodes = mesh->nnodes;
+
+    // How many boundary half-edges are there? Count them first
+    uint32_t nedges = 0;
+    for (uint32_t he = 0; he < 3 * mesh->nelems; ++he) {
+        if (mesh->twin[he] == -1) {
+            nedges++;
+        }
+    }
+    boundary.nedges = nedges;
+    
+    // Allocate enough space to store the boundary half-edge indices
+    boundary.edges = malloc(nedges * sizeof(uint32_t)); 
+    if (boundary.edges == NULL && nedges > 0) {
+        boundary.nedges = 0;
+        return boundary;
+    }
+
+    // Store the boundary half-edge indices
+    uint32_t j = 0; 
+    for (uint32_t he = 0; he < 3 * mesh->nelems; ++he) {
+        if (mesh->twin[he] == -1) {
+            boundary.edges[j] = he;
+            j++;
+        }
+    }
+
+    boundary.origin = NULL;
+    boundary.outside = NULL;
+
+    return boundary;
 }
