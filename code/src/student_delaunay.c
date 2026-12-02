@@ -5,6 +5,7 @@
 #include "predicates.h"
 #include "student_mesh.h"
 #include "He_st.h"
+#include "student_geometry.h"
 
 /* Reminder about TRIANGLES:
 
@@ -114,46 +115,58 @@ void create_initial_triangle(mesh_st* mesh, uint32_t* initial_vertices) {
     initial_vertices[2] = c;
 }
 
+// Little helper function to randomize the order of edges for stochastic visibility walk
+static const int *random_edge_order(void){
+    static const int orders[6][3] = {
+        {0, 1, 2}, {0, 2, 1},
+        {1, 0, 2}, {1, 2, 0},
+        {2, 0, 1}, {2, 1, 0}
+    };
+
+    return orders[rand() % 6];
+}
+
 // Task 1.4
-uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t previous_elem) {
-    uint32_t T = previous_elem;
+// In which triangle is the point
+uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t T_start) {
+    // Start from certain triangle T0 because we need a starting point, and we can use the previous triangle as a starting point for the next point insertion
+    uint32_t T = T_start;
     int failsafe_counter = 0; // To prevent infinite loops
+    // Each loop : do we return T or do we move to a neighboring triangle ?
+    // If we move to a neighboring triangle, we need to check if the point is inside that triangle or not, and if not, we need to move to another neighboring triangle.
+    //We keep doing this until we find a triangle that contains the point or until we reach a ghost triangle -> 
     while (1) {
         if (is_ghost_triangle(mesh, T)) {
-            if (orient2d(&mesh->nodes[2 * mesh->elems[3 * T + 0]], 
-                         &mesh->nodes[2 * mesh->elems[3 * T + 1]], 
-                         point) > 0) {
-                uint32_t T0 = T;
-                return T0;
+            // If T is a ghost triangle, we need to check if the point is inside the triangle
+            uint32_t v1 = mesh->elems[3 * T + 0];
+            uint32_t v2 = mesh->elems[3 * T + 1];
+            double* p1 = &mesh->nodes[2 * v1];
+            double* p2 = &mesh->nodes[2 * v2];
+            if (orient2d(p1, p2, point) > 0) {
+                // We are inside T
+                return T;
             }
-            int twin_index = mesh->twin[T * 3];
-            T = twin_index / 3;
+            int he_ab = 3 * T; // half-edge from a to b, we use this one because we want to go inside a real triangle (the other half-edges have VERTEX_INFINITY as start/end)
+            int he_twin = mesh->twin[he_ab];
+            T = he_twin / 3;
             continue;
         }
-        uint32_t edges[3] = {mesh->elems[3 * T + 0], mesh->elems[3 * T + 1], mesh->elems[3 * T + 2]};
-        int edge_order[3] = {0, 1, 2};
-        for (int i = 2; i > 0; i--) {// shuffles the order randomly
-            /* FROM PROJECT STATEMENT:
-            Randomizing the order in which the 3 edges are tested at every step is not cosmetic: on a
-            triangulation that is not Delaunay (which can happen transiently, or if you experiment with
-            non-Delaunay meshes), a deterministic edge order can make the walk cycle forever. The
-            randomized version almost surely terminates. On a genuine Delaunay triangulation the walk
-            always terminates, deterministic or not — but get into the habit of randomizing, it costs
-            nothing and removes an entire class of bugs.
-            */
-            int j = rand() % (i + 1);
-            int temp = edge_order[i];
-            edge_order[i] = edge_order[j];
-            edge_order[j] = temp;
-        }
+
+        // If T is a real triangle, we will check the orientation of the point with respect to each edge of the triangle
+        // If the point is to the right of any edge, we will move to the neighboring triangle across that edge.
+        // Otherwise it is inside the triangle and we return T.
+        const int *vertices_order = random_edge_order();
         int flag = 0;
         for (int i = 0; i < 3; i++) {
-            uint32_t s = edges[edge_order[i]];
-            uint32_t t = edges[(edge_order[i] + 1) % 3];
-            if (orient2d(&mesh->nodes[2 * s], &mesh->nodes[2 * t], point) < 0) {
-                int twin_index = mesh->twin[T * 3 + edge_order[i]];
-                T = twin_index/3;
-
+            int he = 3 * T + vertices_order[i];
+            uint32_t v1 = mesh->elems[he]; 
+            uint32_t v2 = mesh->elems[get_he_next(he)];
+            double* p1 = &mesh->nodes[2 * v1];
+            double* p2 = &mesh->nodes[2 * v2];
+            if (orient2d(p1, p2, point) < 0) {
+                // The point is to the right of the edge, so we move to the neighboring triangle
+                int he_twin = mesh->twin[T * 3 + vertices_order[i]];
+                T = he_twin/3;
                 flag = 1;
                 break;
             }
@@ -176,56 +189,42 @@ a triangle belongs to the cavity if and only if p lies strictly inside its circu
 
 → Delaunay cavity = all triangles whose circumcircle contains P.
 */
-
-uint32_t grow_cavity_BFS(mesh_st* mesh, double* point, uint32_t T0, uint32_t* cavity, boundary_st* boundary, uint32_t* in_cavity) {
+uint32_t grow_cavity_BFS(mesh_st* mesh, double* point, uint32_t T0, cavity_st* cavity) {
     // BFS = Breadth-First Search
     //printf("Starting BFS cavity growth from triangle %u.\n", T0);
 
 
     uint32_t head = 0;  // Prochain triangle à traiter
-    uint32_t cavity_count = 0; // Nombre de triangles traités
 
-    cavity[cavity_count++] = T0;
-    in_cavity[T0] = 1;
 
-    while (head < cavity_count) { // processes all triangles currently in the queue
-        uint32_t T = cavity[head++]; // pop front
+    // The point is inside T0 -> T0 is part of the cavity
+    cavity->elems[0] = T0;
+    cavity->nelems = 1;
+    cavity->is_in_cavity[T0] = 1;
+
+    // We have triangles in the queue that we want to check if their neighbors are in the cavity or not, and if not, we check if the point is inside their circumcircle or not.
+    // If it is, we add them to the cavity and to the queue to check their neighbors etc.
+    while (head < cavity->nelems) { // processes all triangles currently in the queue
+        uint32_t T = cavity->elems[head]; // pop front
+        head++;
 
         for (int i = 0; i < 3; i++){ // for each triangle, we inspect its three neighbors
             uint32_t he = T * 3 + i;
-            int twin_index = mesh->twin[he];
-            if (twin_index == -1) {
+            int he_twin = mesh->twin[he];
+            if (he_twin == -1) {
                 continue; // No twin, skip
             }
 
-            uint32_t N = (uint32_t)twin_index / 3;
-            // retrieve the neighboring triangle and skip it if it has already been included
-            if (in_cavity[N])
+            int N = he_twin / 3;
+            // If the twin is already in the cavity, don't add it to the cavity or the queue again, we either checked it already or we will check it later in the queue
+            if (cavity->is_in_cavity[N])
                 continue;
 
-            uint32_t *v = &mesh->elems[3 * N];
-            // each vertex index points to two consecutive entries in mesh->nodes
-            double *a = &mesh->nodes[2 * (size_t)v[0]];
-            double *b = &mesh->nodes[2 * (size_t)v[1]];
-
-            int belongs;
-            if (v[2] == VERTEX_INFINITY) {
-                double side = orient2d(a, b, point); // checks whether the new point lies on the exterior side of the original real triangle's boundary
-                belongs = side > 0.0; 
-                if (side == 0.0) {
-                    belongs = ((a[0] <= point[0] && point[0] <= b[0]) ||
-                            (b[0] <= point[0] && point[0] <= a[0])) &&
-                            ((a[1] <= point[1] && point[1] <= b[1]) ||
-                            (b[1] <= point[1] && point[1] <= a[1]));
-                }
-            } else {
-                double *c = &mesh->nodes[2 * (size_t)v[2]];
-                belongs = incircle(a, b, c, point) > 0.0;
-            }
-
+            int belongs = is_point_inside_circumcircle(mesh, N, point);
             if (belongs) { // the point is on the side represented by that ghost triangle...
-                in_cavity[N] = 1; //...so the ghost triangle is included in the cavity
-                cavity[cavity_count++] = N;
+                cavity->is_in_cavity[N] = 1; //...so the ghost triangle is included in the cavity
+                cavity->elems[cavity->nelems] = N;
+                cavity->nelems++;
             }
         }
     }
@@ -234,81 +233,79 @@ uint32_t grow_cavity_BFS(mesh_st* mesh, double* point, uint32_t T0, uint32_t* ca
 
     // Extract the boundary edges
     // boundary ← all half-edges in cavity whose twin is outside cavity
-    uint32_t found_boundary = 0;
-    uint32_t last_added_index = 0;
-    for (uint32_t i = 0; i < cavity_count; i++) {
-        uint32_t T = cavity[i];
-        for (int j = 0; j < 3; j++) {
-            uint32_t he = T * 3 + j;
-            int twin_index = mesh->twin[he];
-            if (twin_index == -1) { // it has no twin, so it is a boundary edge
-                last_added_index = he;
-                found_boundary = 1;
-                continue;
-            }
-            uint32_t N = (uint32_t)(twin_index / 3);
-            if (in_cavity[N] != 1) { // its twin belongs to a triangle outside the cavity, so it is a boundary edge
-                last_added_index = he;
-                found_boundary = 1;
-            }
-        }
-        if (found_boundary) {
-            break; // Stop after finding the first boundary edge → only needs one boundary edge to start following the entire loop
-        }
+
+    uint32_t he_on_rim = find_he_on_cavity_rim(mesh, cavity);
+    if (he_on_rim == UINT32_MAX) {
+        for (uint32_t j = 0; j < cavity->nelems; ++j)
+            cavity->is_in_cavity[cavity->elems[j]] = 0;
+        return 0;
     }
-    //printf("Boundary extracted with %u edges.\n", last_added_index + 1);
-    // order boundary by following its connected edge loop
-    uint32_t current = last_added_index;
-    uint32_t boundary_count = 0;
+    uint32_t current = he_on_rim;
+    uint32_t rim_count = 0;
 
     do {
-        boundary->origin[boundary_count] = mesh->elems[current];
-        boundary->outside[boundary_count] = mesh->twin[current]; 
+        cavity->rim_starting_vertex[rim_count] = mesh->elems[current];
+        cavity->rim_twin_he[rim_count] = mesh->twin[current];
+        rim_count++;
         /*
         We store outside because, when we later create a new triangle, 
         we need to reconnect its boundary edge to the triangle 
         that was previously outside the cavity
         */
-        boundary->edges[boundary_count++] = current;
         int next = get_he_next((int)current);
         /*
         WARNING: get_he_next() moves to the next half-edge around the same triangle,
         but that next half-edge might be internal to the cavity!
         */ 
-        while (mesh->twin[next] != -1 &&
-            in_cavity[mesh->twin[next] / 3]) {
+        while (mesh->twin[next] != -1 && cavity->is_in_cavity[mesh->twin[next] / 3]) {
             next = get_he_next(mesh->twin[next]);
         } // walking around the cavity while skipping all its internal edges
 
         current = (uint32_t)next;
-    } while (current != last_added_index);
+    } while (current != he_on_rim);
 
-    boundary->nedges = boundary_count;
+    cavity->rim_nedges = rim_count;
 
-    for (uint32_t j = 0; j < cavity_count; ++j) {
-        in_cavity[cavity[j]] = 0;
+
+    // Reset the is_in_cavity array for future use
+    for (uint32_t j = 0; j < cavity->nelems; ++j) {
+        cavity->is_in_cavity[cavity->elems[j]] = 0;
     }
 
-    return cavity_count;
+    return cavity->nelems;
+}
+
+uint32_t find_he_on_cavity_rim(mesh_st* mesh, cavity_st* cavity) {
+    for (uint32_t i = 0; i < cavity->nelems; ++i) {
+        uint32_t T = cavity->elems[i];
+        for (int j = 0; j < 3; ++j) {
+            uint32_t he = T * 3 + j;
+            uint32_t he_twin = mesh->twin[he];
+            if (he_twin == -1 || !cavity->is_in_cavity[he_twin / 3]) {
+                return he; // Return the first half-edge found on the cavity boundary
+            }
+        }
+    }
+    return -1; // No half-edge found on the cavity boundary
 }
 
 
-int retriangulating(mesh_st* mesh, uint32_t p, uint32_t* cavity, boundary_st* boundary, uint32_t cavity_count) {
+int retriangulating(mesh_st* mesh, uint32_t p, cavity_st* cavity) {
     // Remove the triangles belonging to the cavity and replace them with triangles connecting the new point P to the cavity boundary
     uint32_t old_nelems = mesh->nelems;
-    uint32_t new_nelems = old_nelems + boundary->nedges - cavity_count;
+    uint32_t new_nelems = old_nelems + cavity->rim_nedges - cavity->nelems;
     int first_pa = -1;
     int prev_bp = -1;
 
-    for (uint32_t i = 0; i < boundary->nedges; i++){
+    for (uint32_t i = 0; i < cavity->rim_nedges; i++){
         uint32_t T;
-        if (i < cavity_count){
-            T = cavity[i];
+        if (i < cavity->nelems){
+            T = cavity->elems[i];
         } else {
-            T = old_nelems + (i - cavity_count); // OPTIMIZATION: reusing the old triangle memory
+            T = old_nelems + (i - cavity->nelems); // OPTIMIZATION: reusing the old triangle memory
         }
-        uint32_t a = boundary->origin[i]; 
-        uint32_t b = boundary->origin[(i + 1) % boundary->nedges]; 
+        uint32_t a = cavity->rim_starting_vertex[i]; 
+        uint32_t b = cavity->rim_starting_vertex[(i + 1) % cavity->rim_nedges]; 
         // we can retrieve 2 consecutive boundary vertices because the boundary is now ORDERED
 
         int base = (int)(3 * T);
@@ -322,7 +319,7 @@ int retriangulating(mesh_st* mesh, uint32_t p, uint32_t* cavity, boundary_st* bo
         mesh->elems[he_bp] = b;
         mesh->elems[he_pa] = p;
         
-        int out = boundary->outside[i]; // contains the twin of the original cavity boundary edge
+        int out = cavity->rim_twin_he[i]; // contains the twin of the original cavity boundary edge
         mesh->twin[he_ab] = out;
         if (out != -1) mesh->twin[out] = he_ab;
 

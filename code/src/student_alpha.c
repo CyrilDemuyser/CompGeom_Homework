@@ -118,6 +118,8 @@ int alpha_filter_local(mesh_st *mesh, alpha_method_t method){
     }
 
     mesh_delete_elements(mesh, to_delete);
+
+
     free(to_delete);
 
     return 0;

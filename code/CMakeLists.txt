@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
 
+# Use extraction timestamps for downloaded dependencies (CMake 3.24+).
+if(POLICY CMP0135)
+    cmake_policy(SET CMP0135 NEW)
+endif()
+
 project(LMECA2170-Project LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)

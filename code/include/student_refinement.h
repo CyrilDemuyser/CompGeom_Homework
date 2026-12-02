@@ -5,4 +5,12 @@
 #include "student_triangulation.h"
 #include "student_alpha.h"
 
+int initialize_naive_size_field(mesh_st *mesh);
+
+static int triangle_is_bad(mesh_st *mesh, uint32_t T, double rho, double target_size);
+
+static int triangle_circumcenter(mesh_st const *mesh, uint32_t t, double *center);
+
+static int point_encroaches_segment(mesh_st const *mesh, double const *point, uint32_t v0, uint32_t v1);
+
 #endif /* STUDENT_REFINEMENT_H */

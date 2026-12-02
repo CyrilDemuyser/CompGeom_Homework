@@ -25,6 +25,57 @@ int mesh_allocate_twins(mesh_st* mesh, uint32_t min_nelems){
     return 1; // Allocation successful
 }
 
+int increase_capacity(mesh_st* mesh, uint32_t new_capacity) {
+    if (new_capacity <= mesh->elems_capacity) {
+        return 0; // No need to increase capacity
+    }
+
+    uint32_t* new_elems = realloc(mesh->elems, sizeof(uint32_t) * 3 * new_capacity);
+    if (new_elems == NULL) {
+        return -1; // Allocation failed
+    }
+    mesh->elems = new_elems;
+
+    int* new_twin = realloc(mesh->twin, sizeof(int) * 3 * new_capacity);
+    if (new_twin == NULL) {
+        return -1; // Allocation failed
+    }
+    mesh->twin = new_twin;
+
+    mesh->elems_capacity = new_capacity;
+    return 1; // Capacity increased successfully
+}
+
+int allocate_cavity(cavity_st* cavity, uint32_t min_nelems) {
+    if (cavity->elems == NULL) {
+        cavity->elems = (uint32_t*)malloc(sizeof(uint32_t) * min_nelems);
+        if (cavity->elems == NULL) {
+            return -1; // Allocation failed
+        }
+    }
+    if (cavity->is_in_cavity == NULL) {
+        cavity->is_in_cavity = calloc(min_nelems, sizeof(*cavity->is_in_cavity));
+        if (cavity->is_in_cavity == NULL) {
+            return -1; // Allocation failed
+        }
+    }
+    if (cavity->rim_starting_vertex == NULL) {
+        cavity->rim_starting_vertex = malloc(sizeof(*cavity->rim_starting_vertex) * 3 * min_nelems);
+        if (cavity->rim_starting_vertex == NULL) {
+            return -1; // Allocation failed
+        }
+    }
+    if (cavity->rim_twin_he == NULL) {
+        cavity->rim_twin_he = malloc(sizeof(*cavity->rim_twin_he) * 3 * min_nelems);
+        if (cavity->rim_twin_he == NULL) {
+            return -1; // Allocation failed
+        }
+    }
+    cavity->elems_capacity = min_nelems;
+    cavity->nelems = 0;
+    return 1; // Allocation successful
+}
+
 int is_ghost_triangle(mesh_st* mesh, uint32_t elem_index) {
     if (elem_index >= mesh->nelems) {
         return 0; // Invalid index
@@ -36,14 +87,7 @@ int is_ghost_triangle(mesh_st* mesh, uint32_t elem_index) {
 }
 
 
-void print_triangles(mesh_st* mesh) {
-    for (uint32_t i = 0; i < mesh->nelems; ++i) {
-        printf("Triangle %u: (%u, %u, %u)\n", i, 
-               mesh->elems[3 * i], 
-               mesh->elems[3 * i + 1], 
-               mesh->elems[3 * i + 2]);
-    }
-}
+
 
 int remove_triangle(mesh_st* mesh, uint32_t T){
     // Set twin of connected to -1
@@ -84,18 +128,35 @@ int remove_triangle(mesh_st* mesh, uint32_t T){
     return 0;
 }
 
-uint32_t insert_point(mesh_st* mesh, uint32_t p, uint32_t* cavity, uint32_t* in_cavity, boundary_st* boundary, uint32_t T0){
+uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0){
+    if (T0 >= mesh->nelems || mesh->nelems > cavity->elems_capacity)
+        return VERTEX_INFINITY;
     uint32_t T_current = stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0);
     if (T_current == VERTEX_INFINITY) {
             printf("Error in student_triangulation.c/%s: Visibility walk failed for point %u.\n", __FUNCTION__, p);
             return -1;
         }
-    uint32_t cavity_count = grow_cavity_BFS(mesh, &mesh->nodes[2 * p], T_current, cavity, boundary, in_cavity);
-    retriangulating(mesh, p, cavity, boundary, cavity_count);
+    uint32_t cavity_count = grow_cavity_BFS(mesh, &mesh->nodes[2 * p], T_current, cavity);
+    if (!cavity_count) return VERTEX_INFINITY;
+    uint32_t required = mesh->nelems - cavity_count + cavity->rim_nedges;
+    if (increase_capacity(mesh, required) < 0) return VERTEX_INFINITY;
+    retriangulating(mesh, p, cavity);
     return T_current;
 }
 
 
+
+
+
+
+void print_triangles(mesh_st* mesh) {
+    for (uint32_t i = 0; i < mesh->nelems; ++i) {
+        printf("Triangle %u: (%u, %u, %u)\n", i, 
+               mesh->elems[3 * i], 
+               mesh->elems[3 * i + 1], 
+               mesh->elems[3 * i + 2]);
+    }
+}
 
 // Renvoie 1 si tous les triangles passent le test du cercle vide, 0 sinon.
 // FONCTION FULL CHATGPT !!

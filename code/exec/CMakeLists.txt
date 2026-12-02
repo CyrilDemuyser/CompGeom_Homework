@@ -4,7 +4,8 @@
 set(EXEC_LIST
     0_example_viewer
     1_triangulation
-    2_ashape_adaptation
+    2_1_ashape_adaptation_OLD
+    2_2_ashape_methods
     3_1_distance_queries
     3_2_intersection_queries
     4_complete_project

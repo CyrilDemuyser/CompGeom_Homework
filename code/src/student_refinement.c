@@ -7,12 +7,12 @@
 
 // Initialize the target size field using the current experimental formula
 // First naive Chew refinement implementation
-static int initialize_naive_size_field(mesh_st *mesh){
-    mesh->size_field = malloc(
+int initialize_naive_size_field(mesh_st *mesh){
+    double *sizes = realloc(mesh->size_field,
         (size_t)mesh->nnodes * sizeof(*mesh->size_field)
     );
 
-    if (mesh->size_field == NULL) {
+    if (sizes == NULL) {
         fprintf(stderr, "Allocation de size_field impossible.\n");
         return -1;
     }
@@ -22,9 +22,10 @@ static int initialize_naive_size_field(mesh_st *mesh){
     → the target size depends on the distance from the assumed center of the water droplet
     */
 
+    mesh->size_field = sizes;
     const double R = 0.15;
     const double pi = acos(-1.0);
-    const double c = 3.0;
+    const double c = 2.0;
 
     for (uint32_t v = 0; v < mesh->nnodes; ++v) {
         double x = mesh->nodes[2 * v];
@@ -33,7 +34,7 @@ static int initialize_naive_size_field(mesh_st *mesh){
         double r = hypot(x - 0.5, y - 0.75); // the object is a disk centered around (0.5, 0.75)
         double h = sqrt(2.0 * pi * R * r / mesh->nnodes);
 
-        mesh->size_field[v] = c * h;
+        mesh->size_field[v] = 0.1;
     }
 
     return 0;
@@ -174,16 +175,15 @@ static int point_encroaches_segment(mesh_st const *mesh, double const *point, ui
 }
 
 
-// Insert a new Steiner point into the mesh
-static int insert_steiner_point(...);
-
 
 // Main Chew refinement function.
-uint32_t mesh_adapt(mesh_st* mesh, double** fields, uint32_t const nfields){
+uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint32_t const nfields){
     // Initialize the target size field.
-    if (initialize_size_field(mesh) != 0) {
-        return 0;
-    }
+    // The size field is read before the refinement for alpha shape computation, so we need to initialize it before the refinement.
+    // It's being done in student_triangulation.c
+    //if (initialize_naive_size_field(mesh) != 0) {
+    //    return 0;
+    //}
 
     // Do the refinement here later...
 
@@ -195,8 +195,38 @@ uint32_t mesh_adapt(mesh_st* mesh, double** fields, uint32_t const nfields){
     uint32_t nnodes = mesh->nnodes;
     uint32_t nelems = mesh->nelems;
 
-    // Do the thing...
+    // Lets look at every triangle, btw this might be cooked because what if we modifiy triangles that we already looked at ?
+    for (int i = 0 ; i < mesh->nelems ; i++){
+        // Is the triangle bad ?
+        int is_bad = triangle_is_bad(mesh, i, 2.0, 0.1);
+        if (is_bad){
+            // What is its circumcenter
+            double circumcenter[2];
+            int circumcenter_result = triangle_circumcenter(mesh, i, circumcenter);
+            if (circumcenter_result == -1) {
+                // Degenerate triangle, skip it
+                continue;
+            }
+            // Does it encroach any boundary segment ?
+            int encroaches = 0;
+            for (uint32_t j = 0; j < boundary->nedges; ++j) {
+                int he = (int)boundary->edges[j];
+                uint32_t v0 = get_he_origin(mesh, he);
+                uint32_t v1 = get_he_origin(mesh, get_he_next(he));
+                encroaches = point_encroaches_segment(mesh, circumcenter, v0, v1);
+                if (encroaches){
+                    // It encroaches a boundary segment, we need to split the segment
+                    break;
+                }
+            }
+            if (!encroaches){
+                // It does not encroach any boundary segment, we can insert the circumcenter
+                return 1;
+            }
+        }
+    }
 
+    
     // Do not forget to write the pointer to the double pointer afterward
     // so that the caller can see you've reallocated data
     mesh->nodes = nodes;

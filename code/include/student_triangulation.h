@@ -44,6 +44,21 @@ typedef struct {
     uint32_t * startHE; // half-edge leaving vertex (!takes a vertex index, returns a half-edge index)
 } mesh_st;
 
+// Cavity structure
+typedef struct{
+    uint32_t * elems; // Triangles in the cavity
+    uint32_t nelems; // Number of triangles in the cavity
+    uint32_t * is_in_cavity; // Boolean array indicating if a triangle is in the cavity to retrive in O(1)
+
+    // Capacity in triangles
+    uint32_t elems_capacity;   // Capacity in triangles
+
+    uint32_t * rim_starting_vertex;
+    int * rim_twin_he;
+    uint32_t rim_nedges;
+
+} cavity_st;
+
 // ============================= Functions ============================
 
 /* Triangulate the nodes of an existing triangulation. Tries to reuse memory if it exists.
@@ -109,7 +124,7 @@ uint32_t mesh_delete_elements(mesh_st* mesh, uint8_t const * to_delete);
  *
  * @return nadd: The number of added nodes in the mesh
  */
-uint32_t mesh_adapt(mesh_st* mesh, double** fields, uint32_t const nfields);
+uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint32_t const nfields);
 
 #ifdef __cplusplus
 };

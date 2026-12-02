@@ -276,6 +276,9 @@ int main(int argc, char** argv) {
 
     free(nodes);
     free(mesh.elems);
+    free(mesh.twin);
+    free(mesh.startHE);
+    free(mesh.size_field);
 
     return EXIT_SUCCESS;
 }

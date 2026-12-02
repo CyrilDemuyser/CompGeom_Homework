@@ -242,7 +242,9 @@ int main(int argc, char** argv) {
         }
 
         // ====================== Adapt the mesh ==============================
-        mesh_adapt(&mesh, NULL, 0);
+        boundary_st boundary = mesh_get_boundary(&mesh);
+        mesh_adapt(&mesh, &boundary, NULL, 0);
+        free(boundary.edges);
 
         // By default only show the final adapted mesh
         scene_add_mesh(mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, NULL, 0, 0);
@@ -265,5 +267,8 @@ int main(int argc, char** argv) {
     free(to_delete);
     free(nodes);
     free(mesh.elems);
+    free(mesh.twin);
+    free(mesh.startHE);
+    free(mesh.size_field);
     return EXIT_SUCCESS;
 }

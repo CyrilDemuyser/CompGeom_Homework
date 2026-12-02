@@ -43,6 +43,7 @@ Likely consequences:
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#include <time.h>
 
 #include "student_triangulation.h"
 #include "project_display.h"
@@ -165,12 +166,13 @@ static int run_alpha_test(double *initial_nodes, uint32_t n, double T, double dt
         free(mesh.elems);
         free(mesh.twin);
         free(mesh.startHE);
+        free(mesh.size_field);
 
         if (!display_continue) {
             break;
         }
 
-        advect_node_rk4(nodes, n, dt, t, T)
+        advect_node_rk4(nodes, n, dt, t, T);
 
         timespec_get(&t1, TIME_UTC);
 
@@ -203,7 +205,8 @@ int main(int argc, char** argv) {
 
     uint32_t n = 1000;  // The number of nodes
     double T = 5.0;  // The time for a cycle
-    // double dt = 0.05;  // A single time step →→→ not needed here, as we use a fixed dt in run_alpha_test()
+    double dt = 0.05;  // A single time step →→→ not needed here, as we use a fixed dt in run_alpha_test()
+    // But dt is still used by the rest of code, so I guess we keep it for now
     double fps = 60.0; // Frame per second
 
     int show_initial_mesh = 0;
@@ -286,6 +289,8 @@ int main(int argc, char** argv) {
     }
 
 
+
+
     // Compare the three alpha-shape aggregation methods
     run_alpha_test(initial_nodes, n, T, dt, fps, ALPHA_MAXIMUM, "MAXIMUM");
     run_alpha_test(initial_nodes, n, T, dt, fps, ALPHA_MINIMUM, "MINIMUM");
@@ -295,9 +300,9 @@ int main(int argc, char** argv) {
     printf(" Alpha-shape comparison completed.\n");
     printf("========================================\n");
 
-    free(nodes);
 
+    free(initial_nodes);
     return EXIT_SUCCESS;
 }
 
-// NOT TESTED YET!!!
+// :D

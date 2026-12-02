@@ -1,5 +1,6 @@
 #include "student_triangulation.h"
 #include <stdlib.h>
+#include <limits.h>
 #include <stdio.h>
 #include "student_delaunay.h"
 #include "student_hilbert.h"
@@ -41,26 +42,29 @@ void mesh_triangulate(mesh_st * mesh) {
     // Reuse existing memory if it exists, otherwise allocate and compute
     printf("Starting triangulation for %u nodes.\n", mesh->nnodes);
     
+    mesh->nelems = 0;
+    if (mesh->nnodes < 3 || mesh->nnodes > INT_MAX / 6) return;
     uint32_t triangle_capacity = 2 * mesh->nnodes - 2; // max number of triangles in a 2D triangulation with n vertices is 2n - 2
-    uint32_t half_edge_capacity = 3 * triangle_capacity; // each triangle has 3 half-edges
+
     
-    if (mesh_allocate_triangles(mesh, half_edge_capacity) < 0 || mesh_allocate_twins(mesh, half_edge_capacity) < 0) {
+    if (increase_capacity(mesh, triangle_capacity) < 0) {
         fprintf(stderr, "Allocation du maillage impossible.\n");
         return;
     }
-    mesh->elems_capacity = triangle_capacity;
-    mesh->startHE = malloc((size_t)mesh->nnodes * sizeof(*mesh->startHE));
-    if (mesh->startHE == NULL) {
+    uint32_t *starts = realloc(mesh->startHE, (size_t)mesh->nnodes * sizeof(*starts));
+    if (starts == NULL) {
         fprintf(stderr, "Allocation de startHE impossible.\n");
         return;
     }
 
+
     
+    mesh->startHE = starts;
     for (uint32_t v = 0; v < mesh->nnodes; ++v)
         mesh->startHE[v] = UINT32_MAX;  // Aucune demi-arête associée pour l'instant
 
     // Create initial triangles
-    uint32_t* initial_vertices = malloc(3 * sizeof(uint32_t));
+    uint32_t initial_vertices[3];
     create_initial_triangle(mesh, initial_vertices);
     printf("After create initial triangle : nelems = %u\n", mesh->nelems);
     if (mesh->nelems == 0){
@@ -68,6 +72,11 @@ void mesh_triangulate(mesh_st * mesh) {
     }
     //printf("Initial triangle created with %u elements.\n", mesh->nelems);
     //print_triangles(mesh);
+
+    if (initialize_naive_size_field(mesh) < 0) {
+        mesh->nelems = 0;
+        return;
+    }
 
 
     // Hilbert
@@ -80,18 +89,18 @@ void mesh_triangulate(mesh_st * mesh) {
     */
     uint32_t* points_order = (uint32_t*)malloc(sizeof(uint32_t) * mesh->nnodes);
     uint64_t* hilbert_keys = (uint64_t*)malloc(sizeof(uint64_t) * mesh->nnodes);
+    cavity_st cavity = {0};
+    if (!points_order || !hilbert_keys || allocate_cavity(&cavity, triangle_capacity) < 0) {
+        mesh->nelems = 0;
+        goto cleanup;
+    }
     compute_hilbert_keys(mesh->nodes, mesh->nnodes, hilbert_keys, 32);
     //printf("Computed Hilbert keys for %u nodes.\n", mesh->nnodes);
     sort_points_by_hilbert(points_order, mesh->nnodes, hilbert_keys);
     //printf("Sorted points by Hilbert order.\n");
     uint32_t T0 = 0; // Start with the first triangle (the initial triangle)
-    boundary_st boundary = {0};
-    uint32_t *cavity = malloc((size_t)triangle_capacity * sizeof(*cavity));
-    uint32_t *in_cavity = calloc(triangle_capacity, sizeof(*in_cavity));
 
-    boundary.edges   = malloc((size_t)half_edge_capacity * sizeof(*boundary.edges));
-    boundary.origin  = malloc((size_t)half_edge_capacity * sizeof(*boundary.origin));
-    boundary.outside = malloc((size_t)half_edge_capacity * sizeof(*boundary.outside));
+
     for (uint32_t i = 0; i < mesh->nnodes; i++) {
         //printf("Processing point %u (Hilbert order %u).\n", points_order[i], i);
         //print_triangles(mesh);
@@ -99,14 +108,13 @@ void mesh_triangulate(mesh_st * mesh) {
         if (p == initial_vertices[0] || p == initial_vertices[1] || p == initial_vertices[2]) {
             continue; // Skip the initial triangle vertices
         }
-        uint32_t T_current = stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0);
-        T0 = insert_point(mesh, p, cavity, in_cavity, &boundary, T_current);
+        T0 = insert_point(mesh, p, &cavity, T0);
+        if (T0 == VERTEX_INFINITY) {
+            mesh->nelems = 0;
+            goto cleanup;
+        }
     }
-    free(boundary.outside);
-    free(boundary.origin);
-    free(boundary.edges);
-    free(in_cavity);
-    free(cavity);
+
     
 
     //printf("MESH BEFORE DISCARDING\n");
@@ -129,6 +137,11 @@ void mesh_triangulate(mesh_st * mesh) {
     */
 
     // Free
+cleanup:
+    free(cavity.elems);
+    free(cavity.is_in_cavity);
+    free(cavity.rim_starting_vertex);
+    free(cavity.rim_twin_he);
     free(points_order);
     free(hilbert_keys);
 }
