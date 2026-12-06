@@ -4,10 +4,11 @@
 #include <stdio.h>
 #include "predicates.h"
 #include "student_delaunay.h"
+#include "student_refinement.h"
 
 int mesh_allocate_triangles(mesh_st* mesh, uint32_t min_nelems){
     if (mesh->elems == NULL){
-        mesh->elems = (uint32_t*)malloc(sizeof(uint32_t) * min_nelems);
+        mesh->elems = malloc((size_t)3 * min_nelems * sizeof(*mesh->elems));
         if (mesh->elems == NULL){
             return -1; // Allocation failed
         }
@@ -17,7 +18,7 @@ int mesh_allocate_triangles(mesh_st* mesh, uint32_t min_nelems){
 
 int mesh_allocate_twins(mesh_st* mesh, uint32_t min_nelems){
     if (mesh->twin == NULL){
-        mesh->twin = (int*)malloc(sizeof(int) * min_nelems);
+        mesh->twin  = malloc((size_t)3 * min_nelems * sizeof(*mesh->twin));
         if (mesh->twin == NULL){
             return -1; // Allocation failed
         }
@@ -25,10 +26,22 @@ int mesh_allocate_twins(mesh_st* mesh, uint32_t min_nelems){
     return 1; // Allocation successful
 }
 
-int increase_capacity(mesh_st* mesh, uint32_t new_capacity) {
+int mesh_allocate_startHE(mesh_st* mesh, uint32_t min_nelems){
+    if (mesh->startHE == NULL){
+        mesh->startHE = (uint32_t*)malloc(sizeof(uint32_t) * min_nelems);
+        if (mesh->startHE == NULL){
+            return -1; // Allocation failed
+        }
+    }
+    return 1; // Allocation successful
+}
+
+int increase_elems_capacity(mesh_st* mesh) {
+    uint32_t new_capacity = mesh->elems_capacity * 2;
     if (new_capacity <= mesh->elems_capacity) {
         return 0; // No need to increase capacity
     }
+
 
     uint32_t* new_elems = realloc(mesh->elems, sizeof(uint32_t) * 3 * new_capacity);
     if (new_elems == NULL) {
@@ -42,7 +55,35 @@ int increase_capacity(mesh_st* mesh, uint32_t new_capacity) {
     }
     mesh->twin = new_twin;
 
+    uint32_t* new_startHE = realloc(mesh->startHE, sizeof(uint32_t) * new_capacity);
+    if (new_startHE == NULL) {
+        return -1; // Allocation failed
+    }
+    mesh->startHE = new_startHE;
+
     mesh->elems_capacity = new_capacity;
+    return 1; // Capacity increased successfully
+}
+
+int increase_nodes_capacity(mesh_st* mesh) {
+    uint32_t new_capacity = mesh->nodes_capacity * 2;
+    if (new_capacity <= mesh->nodes_capacity) {
+        return 0; // No need to increase capacity
+    }
+
+    double* new_nodes = realloc(mesh->nodes, sizeof(double) * 2 * new_capacity);
+    if (new_nodes == NULL) {
+        return -1; // Allocation failed
+    }
+    mesh->nodes = new_nodes;
+
+    double* new_size_field = realloc(mesh->size_field, sizeof(double) * new_capacity);
+    if (new_size_field == NULL) {
+        return -1; // Allocation failed
+    }
+    mesh->size_field = new_size_field;
+
+    mesh->nodes_capacity = new_capacity;
     return 1; // Capacity increased successfully
 }
 
@@ -129,24 +170,60 @@ int remove_triangle(mesh_st* mesh, uint32_t T){
 }
 
 uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0){
+    if (p >= mesh->nnodes) return VERTEX_INFINITY;
     if (T0 >= mesh->nelems || mesh->nelems > cavity->elems_capacity)
         return VERTEX_INFINITY;
     uint32_t T_current = stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0);
     if (T_current == VERTEX_INFINITY) {
-            printf("Error in student_triangulation.c/%s: Visibility walk failed for point %u.\n", __FUNCTION__, p);
             return -1;
         }
     uint32_t cavity_count = grow_cavity_BFS(mesh, &mesh->nodes[2 * p], T_current, cavity);
     if (!cavity_count) return VERTEX_INFINITY;
     uint32_t required = mesh->nelems - cavity_count + cavity->rim_nedges;
-    if (increase_capacity(mesh, required) < 0) return VERTEX_INFINITY;
+    if (required > mesh->elems_capacity) {
+        if (increase_elems_capacity(mesh) < 0) return VERTEX_INFINITY;
+    }
     retriangulating(mesh, p, cavity);
     return T_current;
 }
 
 
 
+uint32_t split_segment(mesh_st* mesh, uint32_t v0, uint32_t v1, cavity_st* cavity, uint32_t he) {
+    // Compute the midpoint of the segment
+    double midpoint[2];
+    midpoint[0] = 0.5 * (mesh->nodes[2 * v0] + mesh->nodes[2 * v1]);
+    midpoint[1] = 0.5 * (mesh->nodes[2 * v0 + 1] + mesh->nodes[2 * v1 + 1]);
+    uint32_t T0 = he / 3; // Get the triangle index from the half-edge index
+    // Add the new point to the mesh
+    uint32_t new_point_index = mesh->nnodes;
+    mesh->nnodes += 1;
 
+    if (mesh->nnodes == 363){
+        printf("Debug: Inserting new point at index %u with coordinates (%f, %f).\n", new_point_index, midpoint[0], midpoint[1]);
+    }
+    
+    if (mesh->nnodes >= mesh->nodes_capacity) {
+        if (increase_nodes_capacity(mesh) < 0){
+            mesh->nnodes -= 1; // Rollback insertion
+            return VERTEX_INFINITY;
+        } 
+    }
+    mesh->nodes[2 * new_point_index] = midpoint[0];
+    mesh->nodes[2 * new_point_index + 1] = midpoint[1];
+
+    // Insert the new point into the triangulation
+    uint32_t T_current = insert_point(mesh, new_point_index, cavity, T0);
+    if (T_current == VERTEX_INFINITY) {
+        mesh->nnodes -= 1; // Rollback insertion
+        printf("Error in student_mesh.c/%s: Insertion of new point failed.\n", __FUNCTION__);
+        return VERTEX_INFINITY;
+    }
+
+    initialize_naive_size_field(mesh); // Initialize the size field for the new point
+
+    return new_point_index;
+}
 
 
 void print_triangles(mesh_st* mesh) {

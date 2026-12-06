@@ -142,12 +142,24 @@ uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t T_sta
             uint32_t v2 = mesh->elems[3 * T + 1];
             double* p1 = &mesh->nodes[2 * v1];
             double* p2 = &mesh->nodes[2 * v2];
+            if (orient2d(p1, p2, point) == 0){
+                double d1 = (point[0] - p1[0]) * (p2[0] - p1[0]) + (point[1] - p1[1]) * (p2[1] - p1[1]);
+                double d2 = (point[0] - p2[0]) * (p1[0] - p2[0]) + (point[1] - p2[1]) * (p1[1] - p2[1]);
+                if (d1 >= 0 && d2 >= 0) {
+                    // The point is on the edge, we can consider it as inside the triangle
+                    return T;
+                }
+            }
             if (orient2d(p1, p2, point) > 0) {
                 // We are inside T
                 return T;
             }
             int he_ab = 3 * T; // half-edge from a to b, we use this one because we want to go inside a real triangle (the other half-edges have VERTEX_INFINITY as start/end)
             int he_twin = mesh->twin[he_ab];
+            if (he_twin == -1) {
+                // We are outside the mesh with no ghost triangle
+                return VERTEX_INFINITY;
+            }
             T = he_twin / 3;
             continue;
         }
@@ -166,6 +178,10 @@ uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t T_sta
             if (orient2d(p1, p2, point) < 0) {
                 // The point is to the right of the edge, so we move to the neighboring triangle
                 int he_twin = mesh->twin[T * 3 + vertices_order[i]];
+                if (he_twin == -1) {
+                    // We are outside the mesh with no ghost triangle
+                    return VERTEX_INFINITY;
+                }
                 T = he_twin/3;
                 flag = 1;
                 break;
@@ -290,25 +306,63 @@ uint32_t find_he_on_cavity_rim(mesh_st* mesh, cavity_st* cavity) {
 }
 
 
+// REWRITTEN BY MR. CLAUDE because the original one didn't work when splitting an edge and inserting a point on it
+// I have little to no clue about how it works so I will maybe try to rewrite it in a more understandable way, but I will keep the original one for now
 int retriangulating(mesh_st* mesh, uint32_t p, cavity_st* cavity) {
-    // Remove the triangles belonging to the cavity and replace them with triangles connecting the new point P to the cavity boundary
-    uint32_t old_nelems = mesh->nelems;
-    uint32_t new_nelems = old_nelems + cavity->rim_nedges - cavity->nelems;
-    int first_pa = -1;
-    int prev_bp = -1;
+    const uint32_t k = cavity->rim_nedges;
+    const uint32_t old_nelems = mesh->nelems;
 
-    for (uint32_t i = 0; i < cavity->rim_nedges; i++){
-        uint32_t T;
-        if (i < cavity->nelems){
-            T = cavity->elems[i];
-        } else {
-            T = old_nelems + (i - cavity->nelems); // OPTIMIZATION: reusing the old triangle memory
+    int *bp = malloc(k * sizeof *bp);   // half-edge b->p of rim edge i, or -1
+    int *pa = malloc(k * sizeof *pa);   // half-edge p->a of rim edge i, or -1
+    uint8_t *flat = calloc(k, 1);       // 1 = no triangle for this rim edge
+    if (!bp || !pa || !flat) { free(bp); free(pa); free(flat); return -1; }
+
+    // ---------- Pass 1: validate, modify nothing ----------
+    uint32_t nflat = 0;
+    for (uint32_t i = 0; i < k; ++i) {
+        uint32_t a = cavity->rim_starting_vertex[i];
+        uint32_t b = cavity->rim_starting_vertex[(i + 1) % k];
+        if (a == VERTEX_INFINITY || b == VERTEX_INFINITY) continue;
+
+        double o = orient2d(&mesh->nodes[2*a], &mesh->nodes[2*b], &mesh->nodes[2*p]);
+        if (o == 0 && cavity->rim_twin_he[i] == -1) {
+            // p lies on a boundary edge with nothing behind it:
+            // this edge becomes (a,p) + (p,b), no triangle is built on it
+            flat[i] = 1;
+            ++nflat;
+        } else if (o <= 0) {
+            fprintf(stderr, "retriangulating: BAD rim edge %u (%u,%u) orient=%g twin=%d\n",
+                    i, a, b, o, cavity->rim_twin_he[i]);
+            free(bp); free(pa); free(flat);
+            return -1;   // nothing was modified, the caller can roll back
         }
-        uint32_t a = cavity->rim_starting_vertex[i]; 
-        uint32_t b = cavity->rim_starting_vertex[(i + 1) % cavity->rim_nedges]; 
-        // we can retrieve 2 consecutive boundary vertices because the boundary is now ORDERED
+    }
 
-        int base = (int)(3 * T);
+    const uint32_t ntri = k - nflat;                 // triangles to create
+    const uint32_t new_nelems = old_nelems + ntri - cavity->nelems;
+    // Cavity slots are reused first, so we need at least as many new
+    // triangles as cavity triangles (true as long as nflat <= 1).
+    if (nflat > 1 || ntri < cavity->nelems || new_nelems > mesh->elems_capacity) {
+        fprintf(stderr, "retriangulating: nflat=%u ntri=%u cavity=%u new_nelems=%u cap=%u\n",
+                nflat, ntri, cavity->nelems, new_nelems, mesh->elems_capacity);
+        free(bp); free(pa); free(flat);
+        return -1;
+    }
+
+    // ---------- Pass 2: build the triangles ----------
+    uint32_t t = 0;   // counts only non-flat rim edges
+    for (uint32_t i = 0; i < k; ++i) {
+        bp[i] = pa[i] = -1;
+        if (flat[i]) continue;
+
+        uint32_t T = (t < cavity->nelems) ? cavity->elems[t]
+                                          : old_nelems + (t - cavity->nelems);
+        ++t;
+
+        uint32_t a = cavity->rim_starting_vertex[i];
+        uint32_t b = cavity->rim_starting_vertex[(i + 1) % k];
+
+        int base  = (int)(3 * T);
         int he_ab = base;
         if (a == VERTEX_INFINITY)      he_ab = base + 2;  // (b, p, a)
         else if (b == VERTEX_INFINITY) he_ab = base + 1;  // (p, a, b)
@@ -318,22 +372,53 @@ int retriangulating(mesh_st* mesh, uint32_t p, cavity_st* cavity) {
         mesh->elems[he_ab] = a;
         mesh->elems[he_bp] = b;
         mesh->elems[he_pa] = p;
-        
-        int out = cavity->rim_twin_he[i]; // contains the twin of the original cavity boundary edge
+
+        int out = cavity->rim_twin_he[i];
         mesh->twin[he_ab] = out;
         if (out != -1) mesh->twin[out] = he_ab;
 
-        if (i == 0) first_pa = he_pa;
-        else { mesh->twin[prev_bp] = he_pa; mesh->twin[he_pa] = prev_bp; }
-        prev_bp = he_bp;
+        bp[i] = he_bp;
+        pa[i] = he_pa;
 
         if (a != VERTEX_INFINITY) mesh->startHE[a] = (uint32_t)he_ab;
-        mesh->startHE[p] = (uint32_t)he_pa;
     }
 
-    mesh->twin[prev_bp]  = first_pa;
-    mesh->twin[first_pa] = prev_bp;
+    // ---------- Pass 3: link the fan around p ----------
+    // The half-edge b_i -> p must pair with p -> a_(i+1), which is the same vertex pair.
+    for (uint32_t i = 0; i < k; ++i) {
+        uint32_t j = (i + 1) % k;
+        if (bp[i] != -1 && pa[j] != -1) {
+            mesh->twin[bp[i]] = pa[j];
+            mesh->twin[pa[j]] = bp[i];
+        } else {
+            // next to the flat edge: these half-edges are now on the boundary
+            if (bp[i] != -1) mesh->twin[bp[i]] = -1;
+            if (pa[j] != -1) mesh->twin[pa[j]] = -1;
+        }
+    }
+
+    // ---------- startHE ----------
+    // For a vertex on the boundary, startHE must be a boundary half-edge.
+    int p_start = -1;
+    for (uint32_t i = 0; i < k; ++i) {
+        if (pa[i] == -1) continue;
+        if (p_start == -1 || mesh->twin[pa[i]] == -1) p_start = pa[i];
+        if (flat[(i + k - 1) % k]) {
+            // pa[i] is p -> b_f, a boundary half-edge leaving p
+            p_start = pa[i];
+        }
+    }
+    mesh->startHE[p] = (uint32_t)p_start;
+
+    for (uint32_t f = 0; f < k; ++f) {
+        if (!flat[f]) continue;
+        uint32_t a_f = cavity->rim_starting_vertex[f];
+        int prev = bp[(f + k - 1) % k];            // a_f -> p, now a boundary half-edge
+        if (prev != -1) mesh->startHE[a_f] = (uint32_t)prev;
+    }
+
     mesh->nelems = new_nelems;
+    free(bp); free(pa); free(flat);
     return 0;
 }
 

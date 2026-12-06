@@ -36,6 +36,8 @@ typedef struct {
 
     // Capacity in triangles
     uint32_t elems_capacity;   // Capacity in triangles
+    // Capacity in nodes
+    uint32_t nodes_capacity;   // Capacity in nodes
 
     // Half-edges
     // elems[he] is the origin vertex; next is computed : 3*(he/3)+ (he+1)%3
@@ -95,7 +97,10 @@ boundary_st mesh_get_boundary(mesh_st const * mesh);
  */
 uint32_t mesh_delete_elements(mesh_st* mesh, uint8_t const * to_delete);
 
-/* Adapt a mesh according to mesh.size_field (e.g. Chew's algorithm)
+/* Perform one admissible refinement, returning 1 on insertion or 0 on no progress. */
+uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields, uint32_t nfields, cavity_st *cavity);
+
+/* Adapt a mesh (up to 32 new nodes per call) according to mesh.size_field (e.g. Chew's algorithm)
  *
  * NOTE: fields is a double pointer (**) because you will need to resize (and thus reallocate)
  *       them. Take a look at "realloc(...)" : https://koor.fr/C/cstdlib/realloc.wp

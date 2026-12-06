@@ -253,7 +253,7 @@ int main(int argc, char** argv) {
             break;
         }
 
-        advect_node_rk4(nodes, n, dt, t, T);
+        advect_node_rk4(mesh.nodes, mesh.nnodes, dt, t, T);
 
         timespec_get(&t1, TIME_UTC);
         double const ft = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec)*1e-9;
@@ -265,7 +265,7 @@ int main(int argc, char** argv) {
     display_wait();
 
     free(to_delete);
-    free(nodes);
+    free(mesh.nodes);
     free(mesh.elems);
     free(mesh.twin);
     free(mesh.startHE);

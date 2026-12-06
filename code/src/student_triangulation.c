@@ -41,27 +41,20 @@ void mesh_triangulate(mesh_st * mesh) {
     exactinit();
     // Reuse existing memory if it exists, otherwise allocate and compute
     printf("Starting triangulation for %u nodes.\n", mesh->nnodes);
+    mesh->nodes_capacity = mesh->nnodes;
     
     mesh->nelems = 0;
     if (mesh->nnodes < 3 || mesh->nnodes > INT_MAX / 6) return;
     uint32_t triangle_capacity = 2 * mesh->nnodes - 2; // max number of triangles in a 2D triangulation with n vertices is 2n - 2
-
-    
-    if (increase_capacity(mesh, triangle_capacity) < 0) {
-        fprintf(stderr, "Allocation du maillage impossible.\n");
-        return;
+    if (mesh->elems_capacity == NULL) {
+        mesh->elems_capacity = triangle_capacity;
+        mesh_allocate_triangles(mesh, triangle_capacity);
+        mesh_allocate_twins(mesh, triangle_capacity);
+        mesh_allocate_startHE(mesh, triangle_capacity);
     }
-    uint32_t *starts = realloc(mesh->startHE, (size_t)mesh->nnodes * sizeof(*starts));
-    if (starts == NULL) {
-        fprintf(stderr, "Allocation de startHE impossible.\n");
-        return;
+    if (mesh->elems_capacity < triangle_capacity) {
+        increase_elems_capacity(mesh);
     }
-
-
-    
-    mesh->startHE = starts;
-    for (uint32_t v = 0; v < mesh->nnodes; ++v)
-        mesh->startHE[v] = UINT32_MAX;  // Aucune demi-arête associée pour l'instant
 
     // Create initial triangles
     uint32_t initial_vertices[3];
@@ -92,7 +85,13 @@ void mesh_triangulate(mesh_st * mesh) {
     cavity_st cavity = {0};
     if (!points_order || !hilbert_keys || allocate_cavity(&cavity, triangle_capacity) < 0) {
         mesh->nelems = 0;
-        goto cleanup;
+        free(cavity.elems);
+        free(cavity.is_in_cavity);
+        free(cavity.rim_starting_vertex);
+        free(cavity.rim_twin_he);
+        free(points_order);
+        free(hilbert_keys);
+        return;
     }
     compute_hilbert_keys(mesh->nodes, mesh->nnodes, hilbert_keys, 32);
     //printf("Computed Hilbert keys for %u nodes.\n", mesh->nnodes);
@@ -111,7 +110,13 @@ void mesh_triangulate(mesh_st * mesh) {
         T0 = insert_point(mesh, p, &cavity, T0);
         if (T0 == VERTEX_INFINITY) {
             mesh->nelems = 0;
-            goto cleanup;
+            free(cavity.elems);
+            free(cavity.is_in_cavity);
+            free(cavity.rim_starting_vertex);
+            free(cavity.rim_twin_he);
+            free(points_order);
+            free(hilbert_keys);
+            return;
         }
     }
 
@@ -137,7 +142,6 @@ void mesh_triangulate(mesh_st * mesh) {
     */
 
     // Free
-cleanup:
     free(cavity.elems);
     free(cavity.is_in_cavity);
     free(cavity.rim_starting_vertex);

@@ -2,6 +2,8 @@
 #include "student_refinement.h"
 #include "student_alpha.h"
 #include "He_st.h"
+#include "student_mesh.h"
+#include "student_delaunay.h"
 
 // ======== NAIVE BASELINE =========
 
@@ -89,7 +91,7 @@ static int triangle_is_bad(mesh_st *mesh, uint32_t T, double rho, double target_
     }
 
     return 0; // triangle is acceptable
-};
+}
 
 
 // Compute circumcenter of a triangle according to the formula from Wikipedia (https://en.wikipedia.org/wiki/Circumcircle#Circumcircle_equations)
@@ -175,8 +177,76 @@ static int point_encroaches_segment(mesh_st const *mesh, double const *point, ui
 }
 
 
+uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields, uint32_t nfields, cavity_st *cavity){
+    double rho = 2.0; // Aspect ratio threshold for bad triangles
+    double target_size = 0.1; // Target size for bad triangles
+    int inserted = 0;
+    for (uint32_t T = 0 ; T < mesh->nelems; T++){
+        // Is the triangle bad ?
+        if (!triangle_is_bad(mesh, T, rho, target_size)) {
+            continue; // Triangle is good, move to the next one
+        }
+        // The triangle is bad, we need to refine it
+        // What is its circumcenter
+        double circumcenter[2];
+        if(triangle_circumcenter(mesh, T, circumcenter) < 0) {
+            printf("Triangle %u is degenerate, skipping.\n", T);
+            // Degenerate triangle, skip it
+            continue;
+        }
+        uint32_t seed = stochastic_visibility_walk(mesh, circumcenter, T);
 
-// Main Chew refinement function.
+        // Does it encroach any boundary segment ?
+        int hit = -1;
+        for (uint32_t j = 0; j < boundary->nedges; ++j) {
+            int he = (int)boundary->edges[j];
+            uint32_t v0 = get_he_origin(mesh, he);
+            uint32_t v1 = get_he_origin(mesh, get_he_next(he));
+            if (point_encroaches_segment(mesh, circumcenter, v0, v1)){
+                printf("Circumcenter of triangle %u encroaches boundary segment (%u, %u).\n", T, v0, v1);
+                hit = j;
+                break; // We found an encroached segment, no need to check further
+            }
+        }
+        if (hit >= 0){
+            // Split segment, update boundary
+            printf("Splitting boundary segment %u.\n", hit);
+            uint32_t he = boundary->edges[hit];
+            uint32_t v0 = get_he_origin(mesh, he);
+            uint32_t v1 = get_he_origin(mesh, get_he_next(he));
+            uint32_t midpoint = split_segment(mesh, v0, v1, cavity, he);
+            if (midpoint == VERTEX_INFINITY) continue;
+        }
+        else if (seed != VERTEX_INFINITY) {
+            // The circumcenter does not encroach any boundary segment, we can insert it
+            printf("Inserting circumcenter of triangle %u at (%f, %f).\n", T, circumcenter[0], circumcenter[1]);
+            uint32_t new_point_index = mesh->nnodes;
+            mesh->nnodes += 1;
+            if (mesh->nnodes >= mesh->nodes_capacity) {
+                if (increase_nodes_capacity(mesh) < 0){
+                    printf("Error in student_mesh.c/%s: Increase nodes capacity failed.\n", __FUNCTION__);
+                    mesh->nnodes -= 1;
+                    continue; // Insertion failed
+                } 
+            }
+            mesh->nodes[2 * new_point_index] = circumcenter[0];
+            mesh->nodes[2 * new_point_index + 1] = circumcenter[1];
+            uint32_t inserted_in = insert_point(mesh, new_point_index, cavity, seed);
+            if (inserted_in == VERTEX_INFINITY) {
+                printf("Error in student_mesh.c/%s: Insertion of circumcenter failed.\n", __FUNCTION__);
+                mesh->nnodes -= 1; // Rollback insertion
+                continue;
+            }
+            printf("Inserted circumcenter of triangle %u at (%f, %f) into triangle %u.\n", T, circumcenter[0], circumcenter[1], inserted_in);
+            initialize_naive_size_field(mesh); // Initialize the size field for the new point
+        }
+        else continue;
+        return 1; // We inserted a point, we can return now to avoid modifying the mesh while iterating over it
+    }
+    return inserted;
+}
+
+// Main Chew refinement function. je vais exploser mon ecran
 uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint32_t const nfields){
     // Initialize the target size field.
     // The size field is read before the refinement for alpha shape computation, so we need to initialize it before the refinement.
@@ -188,55 +258,32 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
     // Do the refinement here later...
 
     // Helper to access the real data.
-    double * nodes = mesh->nodes;
-    double * size_field = mesh->size_field;
-    uint32_t* elems = mesh->elems;
     double * pfields = (fields != NULL && nfields > 0) ? *fields : NULL;
-    uint32_t nnodes = mesh->nnodes;
-    uint32_t nelems = mesh->nelems;
 
-    // Lets look at every triangle, btw this might be cooked because what if we modifiy triangles that we already looked at ?
-    for (int i = 0 ; i < mesh->nelems ; i++){
-        // Is the triangle bad ?
-        int is_bad = triangle_is_bad(mesh, i, 2.0, 0.1);
-        if (is_bad){
-            // What is its circumcenter
-            double circumcenter[2];
-            int circumcenter_result = triangle_circumcenter(mesh, i, circumcenter);
-            if (circumcenter_result == -1) {
-                // Degenerate triangle, skip it
-                continue;
-            }
-            // Does it encroach any boundary segment ?
-            int encroaches = 0;
-            for (uint32_t j = 0; j < boundary->nedges; ++j) {
-                int he = (int)boundary->edges[j];
-                uint32_t v0 = get_he_origin(mesh, he);
-                uint32_t v1 = get_he_origin(mesh, get_he_next(he));
-                encroaches = point_encroaches_segment(mesh, circumcenter, v0, v1);
-                if (encroaches){
-                    // It encroaches a boundary segment, we need to split the segment
-                    break;
-                }
-            }
-            if (!encroaches){
-                // It does not encroach any boundary segment, we can insert the circumcenter
-                return 1;
-            }
-        }
+
+    cavity_st cavity = {0};
+    if (allocate_cavity(&cavity, mesh->nelems * 10) != 1) {
+        return 0; // Allocation failed
     }
+    uint32_t added_nodes = 0;
 
+    uint32_t max_added_nodes = 32; // Maximum number of iterations to avoid infinite
+    // Lets look at every triangle, btw this might be cooked because what if we modifiy triangles that we already looked at ?
+    while (added_nodes < max_added_nodes) {
+        uint32_t inserted = mesh_refine_step(mesh, boundary, &pfields, nfields, &cavity);
+        if (!inserted) {
+            break; // No more points to insert, we are done
+        }
+        added_nodes++;
+    }
     
-    // Do not forget to write the pointer to the double pointer afterward
-    // so that the caller can see you've reallocated data
-    mesh->nodes = nodes;
-    mesh->size_field = size_field;
-    mesh->elems = elems;
-    mesh->nnodes = nnodes;
-    mesh->nelems = nelems;
-
     if (fields != NULL && nfields > 0) {
         *fields = pfields;
     }
-    return 0;
+
+    free(cavity.elems);
+    free(cavity.is_in_cavity);
+    free(cavity.rim_starting_vertex);
+    free(cavity.rim_twin_he);
+    return added_nodes;
 }

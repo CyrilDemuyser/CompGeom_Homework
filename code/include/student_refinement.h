@@ -13,4 +13,8 @@ static int triangle_circumcenter(mesh_st const *mesh, uint32_t t, double *center
 
 static int point_encroaches_segment(mesh_st const *mesh, double const *point, uint32_t v0, uint32_t v1);
 
+uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint32_t const nfields);
+
+uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields, uint32_t nfields, cavity_st *cavity);
+
 #endif /* STUDENT_REFINEMENT_H */
