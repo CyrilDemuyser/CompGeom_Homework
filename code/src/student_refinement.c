@@ -255,7 +255,9 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
     //    return 0;
     //}
 
-    // Do the refinement here later...
+    // Still need to implement pfields which I think is different from size_fields
+    // As I understood it pfields is the data (speed, pressure) at each node
+    // Because we are adding nodes we need to interpolate this data at the new nodes
 
     // Helper to access the real data.
     double * pfields = (fields != NULL && nfields > 0) ? *fields : NULL;
@@ -268,7 +270,6 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
     uint32_t added_nodes = 0;
 
     uint32_t max_added_nodes = 32; // Maximum number of iterations to avoid infinite
-    // Lets look at every triangle, btw this might be cooked because what if we modifiy triangles that we already looked at ?
     while (added_nodes < max_added_nodes) {
         uint32_t inserted = mesh_refine_step(mesh, boundary, &pfields, nfields, &cavity);
         if (!inserted) {
