@@ -221,6 +221,9 @@ int main(int argc, char** argv) {
     
     // ====================== Perform the queries ====================
     
+    //if (one_by_one)
+    //    quadtree_print(qt);
+
     if (!one_by_one) {
         // Show the queries in bulk, with timing
         double* neighbor_nodes = malloc(4*sizeof(*neighbor_nodes)*nq);

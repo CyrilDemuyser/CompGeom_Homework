@@ -103,7 +103,7 @@ typedef struct {
  *
  * @return is_internal: 0 if the node is not internal, 1 if it is
  */
-inline int qnode_is_internal(qnode_st const* qnode) { return qnode->objects != NULL; }
+static inline int qnode_is_internal(qnode_st const* qnode) { return qnode->objects == NULL; }
 
 
 /* Return whether a quatree node is a leaf or not
@@ -114,7 +114,7 @@ inline int qnode_is_internal(qnode_st const* qnode) { return qnode->objects != N
  *
  * @return is_leaf: 0 if the node is not a leaf, 1 if it is
  */
-inline int qnode_is_leaf(qnode_st const* qnode) { return qnode->objects == NULL; }
+static inline int qnode_is_leaf(qnode_st const* qnode) { return qnode->objects != NULL; }
 
 // ================================ Quadtree ==================================
 
@@ -130,6 +130,7 @@ typedef struct {
     // The root is at index 0
     qnode_st* qnodes; // Quadtree nodes
     uint32_t nqnodes; // Number of quadtree nodes
+    uint32_t qnodes_capacity; // Capacity of the qnodes array
 
     // Parameters of the quadtree. @max_depth should have higher priority than 
     // @bucket_size: if you have @bucket_size + 1 duplicate point you want them 
@@ -164,6 +165,9 @@ void quadtree_set_edges(quadtree_st * qt, double const * nodes, uint32_t const *
  * @param qt [in]: the quadtree to build
  */
 void quadtree_build(quadtree_st* qt);
+
+/* Print node bounds, Morton quadrant links and leaf edge indices. */
+void quadtree_print(quadtree_st const *qt);
 
 typedef struct {
     uint32_t neirest_edge_id;  // Index of the neirest edge in the quadtree
@@ -202,6 +206,8 @@ intersection_st quadtree_find_intersecting_edge(quadtree_st const* qt, double co
 
 /* Free the memory allocated by the quadtree. */
 void quadtree_destroy(quadtree_st* qtree);
+
+
 
 #ifdef __cplusplus
 };

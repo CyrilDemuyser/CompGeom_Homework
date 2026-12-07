@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <math.h>
+#include <stdio.h>
 
 /* Function documentation is in student_spatial_search.h
  *
@@ -20,18 +21,87 @@ bbox_st bbox_empty(void) {
 }
 
 int bbox_contains_node(bbox_st const* bb, double const * node) {
-    // todo
-    return 0;
+    double x = node[0];
+    double y = node[1];
+    double bb_min_x = bb->min[0];
+    double bb_min_y = bb->min[1];
+    double bb_max_x = bb->max[0];
+    double bb_max_y = bb->max[1];
+    return bb_min_x <= x && bb_max_x >= x && bb_min_y <= y && bb_max_y >= y;
 }
 
 int bbox_intersect_edge(bbox_st const * bb, double const * node, uint32_t s, uint32_t t) {
+    // First if a node is inside the bbox then it has to intersect
+    if (bbox_contains_node(bb, &node[2*s]) || bbox_contains_node(bb, &node[2*t])){
+        return 1;
+    }
     // Two steps :
     // First step : Is the edge entirely to the right / left / top / bottom of the bb ?
     double sx = node[2*s];
     double sy = node[2*s+1];
     double tx = node[2*t];
     double ty = node[2*t+1];
-    return 0;
+
+    double bb_min_x = bb->min[0];
+    double bb_min_y = bb->min[1];
+    double bb_max_x = bb->max[0];
+    double bb_max_y = bb->max[1];
+
+    if (bb_min_x > bb_max_x || bb_min_y > bb_max_y){
+        return 0; // Empty box
+    }
+
+    // Below the box
+    double sdy_bottom = sy - bb_min_y;
+    double tdy_bottom = ty - bb_min_y;
+    if (sdy_bottom < 0 && tdy_bottom < 0){
+        return 0;
+    }
+
+    // On top
+    double sdy_top = sy - bb_max_y;
+    double tdy_top = ty - bb_max_y;
+    if (sdy_top > 0 && tdy_top > 0){
+        return 0;
+    }
+
+    // To the left
+    double sdx_left = sx - bb_min_x;
+    double tdx_left = tx - bb_min_x;
+    if (sdx_left < 0 && tdx_left < 0){
+        return 0;
+    }
+
+    // To the right
+    double sdx_right = sx - bb_max_x;
+    double tdx_right = tx - bb_max_x;
+    if (sdx_right > 0 && tdx_right > 0){
+        return 0;
+    }
+
+    // Second step : What if the edge is not completely to one side
+    // Example :
+    //       .
+    //      /
+    //     /---------
+    //    / |       |
+    //   .  ---------
+    // Its not entirely to the left, but not entirely on the top either
+
+    double dx = tx - sx;
+    double dy = ty - sy;
+
+    // Coins où le produit vectoriel avec la direction du segment
+    // atteint son minimum et son maximum. I dont understand this, cross product shenanigans
+    double x_min_cross = dy >= 0 ? bb_max_x : bb_min_x;
+    double y_min_cross = dx >= 0 ? bb_min_y : bb_max_y;
+    double x_max_cross = dy >= 0 ? bb_min_x : bb_max_x;
+    double y_max_cross = dx >= 0 ? bb_max_y : bb_min_y;
+
+    double cross_min = dx * (y_min_cross - sy) - dy * (x_min_cross - sx);
+    double cross_max = dx * (y_max_cross - sy) - dy * (x_max_cross - sx);
+
+    return cross_min <= 0.0 && cross_max >= 0.0;
 }
 
 bbox_st edge_get_bbox(double const* nodes, uint32_t s, uint32_t t) {
@@ -116,6 +186,7 @@ void quadtree_set_edges(quadtree_st * qt, double const * nodes, uint32_t const *
         return;
     }
     qt->nqnodes = 1;
+    qt->qnodes_capacity = 1;
     // Compute the bounding box of all edges and store it in the root node of the quadtree
     // The bounding box of the root node is basically the box containing everything
     // We need it to know where to split
@@ -124,15 +195,6 @@ void quadtree_set_edges(quadtree_st * qt, double const * nodes, uint32_t const *
     for (uint32_t i = 0; i < nedges; i++){
         bbox_add_edge(root_bb, nodes, edges[2*i], edges[2*i+1]);
     }
-    return;
-}
-
-void quadtree_build(quadtree_st* qt) {
-    // compute the hierarchy/bounding boxes ...
-    if (qt->qnodes == NULL || qt->nedges == 0){
-        return;
-    }
-    
     return;
 }
 
@@ -149,17 +211,44 @@ void split_cell(bbox_st cellule, bbox_st quadrants[4]) {
     quadrants[3] = (bbox_st){ .min = {middle_x, middle_y},   .max = {xmax,      ymax} }; // upper_right
 }
 
-void recursive_insert(quadtree_st* qt, uint32_t current_index, uint32_t *edges_to_insert, uint32_t depth, bbox_st cell){
+static uint32_t add_child(quadtree_st *qt, uint32_t parent_index, uint32_t k) {
+    if (qt->nqnodes == qt->qnodes_capacity) {
+        uint32_t capacity = qt->qnodes_capacity;
+
+        if (capacity > UINT32_MAX / 2)
+            return UINT32_MAX;
+
+        uint32_t new_capacity = 2 * capacity;
+        if (new_capacity > SIZE_MAX / sizeof(*qt->qnodes))
+            return UINT32_MAX;
+
+        qnode_st *grown = realloc(qt->qnodes,
+                                  (size_t)new_capacity * sizeof(*grown));
+        if (grown == NULL)
+            return UINT32_MAX;
+
+        qt->qnodes = grown;
+        qt->qnodes_capacity = new_capacity;
+    }
+
+    uint32_t child_index = qt->nqnodes;
+    qt->qnodes[child_index] = (qnode_st){0};
+    qt->qnodes[parent_index].children[k] = child_index;
+    qt->nqnodes++;
+    return child_index;
+}
+
+void recursive_insert(quadtree_st* qt, uint32_t current_index, uint32_t *edges_to_insert, uint32_t length_to_insert, uint32_t depth, bbox_st cell){
     // Initialise empty childrens as UINT32_MAX;
     for (uint32_t k = 0; k < 4; ++k) {
         qt->qnodes[current_index].children[k] = UINT32_MAX;
     }
 
     // If the node accepts the number of objects or if we are too deep just put the objects in the node
-    int length_to_insert = sizeof(edges_to_insert) / sizeof(uint32_t);
-    if (length_to_insert < qt->bucket_size || depth >= qt->max_depth){
+    if (length_to_insert <= qt->bucket_size || depth >= qt->max_depth){
         qt->qnodes[current_index].objects = edges_to_insert;
         qt->qnodes[current_index].nobjects = length_to_insert;
+        return;
     }
 
     // We can't put the objects here, we have to cut
@@ -171,23 +260,221 @@ void recursive_insert(quadtree_st* qt, uint32_t current_index, uint32_t *edges_t
     bbox_st quadrants[4];
     split_cell(cell, quadrants);
 
-    uint32_t **to_add_quadrants[4];
+    uint32_t *to_add_quadrants[4];
+    uint32_t counts[4] = {0};
     for (int i = 0; i < 4; i++){
-        *to_add_quadrants[i] = calloc(length_to_insert, sizeof(uint32_t));
+        to_add_quadrants[i] = calloc(length_to_insert, sizeof(uint32_t));
+        if (to_add_quadrants[i] == NULL){
+            printf("ERREUR D'ALLOC");
+            return;
+        }
     }
 
-    for (int i = 0; i < length_to_insert; i++){
+    // Affect every edges to their respective quadrants
+    // ! An edge can go into multiple quadrants
+    for (uint32_t i = 0; i < length_to_insert; i++){
         uint32_t e = edges_to_insert[i];
         uint32_t s = qt->edges[2*e];
         uint32_t t = qt->edges[2*e+1];
+
+        for (int j = 0; j < 4; j++){
+            if (bbox_intersect_edge(&quadrants[j], qt->nodes, s, t)){
+                to_add_quadrants[j][counts[j]] = e;
+                counts[j]++;
+            }
+        }
+    }
+
+    qt->qnodes[current_index].objects = NULL;
+    qt->qnodes[current_index].nobjects = 0;
+    free(edges_to_insert);
+
+    for (int i = 0; i < 4; i++){
+        if (counts[i] == 0){
+            free(to_add_quadrants[i]);
+            continue;
+        }
+        uint32_t child_index = add_child(qt, current_index, i);
+
+        if (child_index == UINT32_MAX){
+            return;
+        }
+
+        qt->qnodes[child_index].bbox = bbox_empty();
+
+        for (uint32_t j = 0; j < counts[i] ; j++){
+            uint32_t e = to_add_quadrants[i][j];
+            bbox_add_edge(&qt->qnodes[child_index].bbox, qt->nodes, qt->edges[2*e], qt->edges[2*e+1]);
+        }
+
+        recursive_insert(qt, child_index, to_add_quadrants[i], counts[i], depth + 1, quadrants[i]);
+        
     }
 
 }
 
 
+void quadtree_build(quadtree_st *qt) {
+    if (!qt->qnodes || !qt->nedges || qt->nqnodes != 1 || qt->qnodes[0].objects)
+        return;
+
+    uint32_t *ids = malloc(qt->nedges * sizeof(*ids));
+    if (!ids) {
+        perror("quadtree_build");
+        return;
+    }
+    for (uint32_t i = 0; i < qt->nedges; ++i)
+        ids[i] = i;
+    recursive_insert(qt, 0, ids, qt->nedges, 0, qt->qnodes[0].bbox);
+}
+
+void quadtree_print(quadtree_st const *qt) {
+    printf("Quadtree: %u nodes, %u boundary edges\n", qt->nqnodes, qt->nedges);
+    if (!qt->nedges)
+        return;
+    for (uint32_t i = 0; i < qt->nqnodes; ++i) {
+        qnode_st const *node = &qt->qnodes[i];
+        printf("  #%u bbox=[%g,%g] x [%g,%g]", i, node->bbox.min[0],
+               node->bbox.max[0], node->bbox.min[1], node->bbox.max[1]);
+        if (node->objects) {
+            printf(" leaf (%u edges):", node->nobjects);
+            for (uint32_t j = 0; j < node->nobjects; ++j)
+                printf(" %u", node->objects[j]);
+        } else {
+            printf(" children:");
+            for (uint32_t k = 0; k < 4; ++k)
+                if (node->children[k] != UINT32_MAX)
+                    printf(" Q%u=#%u", k, node->children[k]);
+        }
+        putchar('\n');
+    }
+    fflush(stdout);
+}
+
+double compute_distance_from_edge(quadtree_st const *qt, uint32_t edge, double px, double py, double closest[2]){
+    uint32_t a = qt->edges[2*edge];
+    uint32_t b = qt->edges[2*edge + 1];
+
+    double ax = qt->nodes[2*a];
+    double ay = qt->nodes[2*a + 1];
+    double bx = qt->nodes[2*b];
+    double by = qt->nodes[2*b + 1];
+
+    double dx = bx - ax;
+    double dy = by - ay;
+    double length2 = dx*dx + dy*dy;
+
+    double t = 0.0;
+    if (length2 > 0.0) {
+        t = ((px - ax)*dx + (py - ay)*dy) / length2;
+        t = fmax(0.0, fmin(1.0, t));
+    }
+
+    double qx = ax + t*dx;
+    double qy = ay + t*dy;
+    double dist2 = (px - qx)*(px - qx) + (py - qy)*(py - qy);
+
+    closest[0] = qx;
+    closest[1] = qy;
+    return dist2;
+}
+
 // neirest avec un i 🥀
+neirest_edge_st quadtree_find_closest_edge_exhaustive(quadtree_st const* qt, double const px, double const py) {
+    double best_dist2 = INFINITY;
+    neirest_edge_st nearest_edge = { .neirest_edge_id = UINT32_MAX };
+
+    for (uint32_t i = 0; i < qt->nedges; ++i) {
+        double closest[2];
+        double dist2 = compute_distance_from_edge(qt, i, px, py, closest);
+
+        if (dist2 < best_dist2) {
+            best_dist2 = dist2;
+            nearest_edge.neirest_edge_id = i;
+            nearest_edge.p[0] = closest[0];
+            nearest_edge.p[1] = closest[1];
+        }
+    }
+
+    nearest_edge.distance = sqrt(best_dist2);
+    return nearest_edge;
+}
+
+double compute_distance2_from_bb(bbox_st bb, double px, double py) {
+    double qx = fmax(bb.min[0], fmin(px, bb.max[0]));
+    double qy = fmax(bb.min[1], fmin(py, bb.max[1]));
+
+    double dx = px - qx;
+    double dy = py - qy;
+    return dx*dx + dy*dy;
+}
+
+typedef struct {
+    double dist2;
+    uint32_t child_id;
+} child_distance_st;
+
+static int compare_child_distance(const void *a, const void *b) {
+    const child_distance_st *ca = a;
+    const child_distance_st *cb = b;
+    return (ca->dist2 > cb->dist2) - (ca->dist2 < cb->dist2);
+}
+
+neirest_edge_st nearest(quadtree_st const* qt, qnode_st *node, double px, double py, neirest_edge_st best){
+    if (sqrt(compute_distance2_from_bb(node->bbox, px, py)) >= best.distance){
+        return best;
+    }
+    if (qnode_is_leaf(node)){
+        for (uint32_t i = 0; i < node->nobjects; ++i) {
+            uint32_t edge_id = node->objects[i];
+            double closest[2];
+            double dist2 = compute_distance_from_edge(qt, edge_id, px, py, closest);
+
+            if (dist2 < best.distance * best.distance) {
+                best.distance = sqrt(dist2);
+                best.neirest_edge_id = edge_id;
+                best.p[0] = closest[0];
+                best.p[1] = closest[1];
+            }
+        }
+    } else {
+        child_distance_st children[4];
+        size_t count = 0;
+
+        for (uint32_t k = 0; k < 4; ++k) {
+            uint32_t child_id = node->children[k];
+            if (child_id == UINT32_MAX)
+                continue;
+
+            children[count].child_id = child_id;
+            children[count].dist2 =
+                compute_distance2_from_bb(qt->qnodes[child_id].bbox, px, py);
+            ++count;
+        }
+
+        qsort(children, count, sizeof(children[0]), compare_child_distance);
+
+        for (size_t i = 0; i < count; ++i) {
+            if (children[i].dist2 >= best.distance * best.distance)
+                break;
+
+            uint32_t child_id = children[i].child_id;
+            best = nearest(qt, &qt->qnodes[child_id], px, py, best);
+        }
+    }
+    return best;
+}
+
 neirest_edge_st quadtree_find_closest_edge(quadtree_st const* qt, double const px, double const py) {
-    return (neirest_edge_st) {0};
+    neirest_edge_st best = {
+        .neirest_edge_id = UINT32_MAX,
+        .distance = INFINITY
+    };
+
+    if (!qt->qnodes || qt->nedges == 0)
+        return best;
+
+    return nearest(qt, &qt->qnodes[0], px, py, best);
 }
 
 intersection_st quadtree_find_intersecting_edge(quadtree_st const* qt, double const * nodes, uint32_t s, uint32_t t) {
