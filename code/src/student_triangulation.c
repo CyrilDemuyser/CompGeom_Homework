@@ -40,7 +40,7 @@ void mesh_triangulate(mesh_st * mesh) {
     // init the predicate
     exactinit();
     // Reuse existing memory if it exists, otherwise allocate and compute
-    printf("Starting triangulation for %u nodes.\n", mesh->nnodes);
+    //printf("Starting triangulation for %u nodes.\n", mesh->nnodes);
     mesh->nodes_capacity = mesh->nnodes;
     
     mesh->nelems = 0;
@@ -59,7 +59,7 @@ void mesh_triangulate(mesh_st * mesh) {
     // Create initial triangles
     uint32_t initial_vertices[3];
     create_initial_triangle(mesh, initial_vertices);
-    printf("After create initial triangle : nelems = %u\n", mesh->nelems);
+    //printf("After create initial triangle : nelems = %u\n", mesh->nelems);
     if (mesh->nelems == 0){
         return;
     }

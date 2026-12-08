@@ -42,7 +42,7 @@ if(DEFINED ENV{PETSC_DIR})
 endif()
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
-    pkg_search_module(PETSC QUIET IMPORTED_TARGET petsc PETSc)
+    pkg_search_module(PETSC QUIET IMPORTED_TARGET petsc PETSc petsc-dso)
 endif()
 add_library(petsc_lib INTERFACE)
 if(PETSC_FOUND)
@@ -78,6 +78,7 @@ set(STUDENT_PROJECT_FILES
     src/student_refinement.c
     src/student_triangulation.c
     src/student_spatial_search.c
+    src/student_pfem.c
 )
 
 # ADD HERE ALL THE OTHER DIRECTORIES CONTAINING .h FILES (1 per line)

@@ -1,3 +1,4 @@
 {
-    "cmake.sourceDirectory": "/home/ofi/CompGeom_Homework/code"
+    "cmake.sourceDirectory": "${workspaceFolder}/code",
+    "cmake.buildDirectory": "${workspaceFolder}/code/build"
 }
