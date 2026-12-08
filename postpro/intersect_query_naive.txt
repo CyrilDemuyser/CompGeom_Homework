@@ -1,0 +1,28 @@
+PS C:\Users\cyril\Desktop\master2\computgeom\lmeca2170-project-main\code\build\exec> .\3_2_intersection_queries.exe --boundary circle                                                               
+Commands (AZERTY Layout):
+        Mouse Drag:   move
+        Mouse Scroll: zoom
+        r:            reset position
+        z:            Show/Hide mesh
+        f:            Show/Hide field
+        h:            Show/hide half-edge and half-edge indices
+        n:            Show/hide node indices
+        s:            Advance a single step
+        space:        Play/pause
+Time to construct the quadtree: 0.00069
+Time to query all intersections: 0.01414
+Displaying the non-intersecting edges
+
+PS C:\Users\cyril\Desktop\master2\computgeom\lmeca2170-project-main\code\build\exec> .\3_2_intersection_queries.exe --boundary circle                                                               
+Commands (AZERTY Layout):
+        Mouse Drag:   move
+        Mouse Scroll: zoom
+        r:            reset position
+        z:            Show/Hide mesh
+        f:            Show/Hide field
+        h:            Show/hide half-edge and half-edge indices
+        n:            Show/hide node indices
+        s:            Advance a single step
+        space:        Play/pause
+Time to construct the quadtree: 0.00077
+Time to query all intersections: 0.00066

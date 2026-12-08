@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <math.h>
 #include <stdio.h>
+#include "predicates.h"
 
 /* Function documentation is in student_spatial_search.h
  *
@@ -477,6 +478,86 @@ neirest_edge_st quadtree_find_closest_edge(quadtree_st const* qt, double const p
     return nearest(qt, &qt->qnodes[0], px, py, best);
 }
 
+int intersect(double *a, double *b, double *s, double *t, double *hit_u) {
+    double abs_orient = orient2d(a, b, s);
+    double bat_orient = orient2d(b, a, t);
+    double denom = abs_orient + bat_orient;
+
+    if (denom == 0.0)
+        return 0;  // Parallel or colinear, no intersection
+
+    double u = abs_orient / denom;          // position on S -> T
+    double v = orient2d(t, s, a) / denom;   // position on A -> B
+
+    if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0)
+        return 0;
+
+    *hit_u = u;
+    return 1;
+}
+
+// Assuming the closest edge is the one closest to s
+intersection_st quadtree_find_intersecting_edge_naive(quadtree_st const* qt, double const * nodes, uint32_t s, uint32_t t) {
+    intersection_st best = { .intersection_edge_id = UINT32_MAX };
+    double const *start = &nodes[2*s];
+    double const *end   = &nodes[2*t];
+
+    for (uint32_t i = 0; i < qt->nedges; ++i) {
+        uint32_t a = qt->edges[2*i];
+        uint32_t b = qt->edges[2*i + 1];
+        double u;
+
+        if (intersect(&qt->nodes[2*a], &qt->nodes[2*b], start, end, &u)
+            && (!best.intersects || u < best.t)) {
+            best.intersects = 1;
+            best.intersection_edge_id = i;
+            best.t = u;
+        }
+    }
+    return best;
+}
+
+intersection_st first_hit(quadtree_st const* qt, qnode_st *node, double const *nodes, uint32_t s, uint32_t t, intersection_st best){
+
+    // If we don't even intersect the bounding box of the node, we can skip it
+    // By skipping it we prune the entire subtree of the node
+    if (!bbox_intersect_edge(&node->bbox, nodes, s, t)){
+        return best;
+    }
+
+    if (qnode_is_leaf(node)){
+        for (int i = 0; i < node->nobjects; i++){
+            uint32_t edge_id = node->objects[i];
+            uint32_t a = qt->edges[2*edge_id];
+            uint32_t b = qt->edges[2*edge_id + 1];
+            double const *start = &nodes[2*s];
+            double const *end   = &nodes[2*t];
+            double u;
+
+            if (intersect(&qt->nodes[2*a], &qt->nodes[2*b], start, end, &u) && (!best.intersects || u < best.t)){
+                best.intersects = 1;
+                best.intersection_edge_id = edge_id;
+                best.t = u;
+            }
+        }
+    }
+    else {
+        for (uint32_t k = 0; k < 4; ++k) {
+            uint32_t child_id = node->children[k];
+            if (child_id != UINT32_MAX) {
+                best = first_hit(qt, &qt->qnodes[child_id], nodes, s, t, best);
+            }
+        }
+    }
+    return best;
+}
+
 intersection_st quadtree_find_intersecting_edge(quadtree_st const* qt, double const * nodes, uint32_t s, uint32_t t) {
-    return (intersection_st){0};
+    intersection_st best = { .intersection_edge_id = UINT32_MAX };
+
+    if (qt->qnodes && qt->nedges > 0) {
+        best = first_hit(qt, &qt->qnodes[0], nodes, s, t, best);
+    }
+
+    return best;
 }
