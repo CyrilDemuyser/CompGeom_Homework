@@ -13,7 +13,7 @@ uint32_t grow_cavity_BFS(mesh_st* mesh, double* point, uint32_t T0, cavity_st* c
 
 int retriangulate_fan(mesh_st *mesh, uint32_t p, cavity_st *cavity, uint32_t split);
 
-int retriangulating(mesh_st* mesh, uint32_t p, cavity_st* cavity);
+int retriangulating(mesh_st* mesh, uint32_t p, cavity_st* cavity, int split_he);
 
 uint32_t find_he_on_cavity_rim(mesh_st* mesh, cavity_st* cavity);
 

@@ -10,9 +10,7 @@
 // Initialize the target size field using the current experimental formula
 // First naive Chew refinement implementation
 int initialize_naive_size_field(mesh_st *mesh){
-    double *sizes = realloc(mesh->size_field,
-        (size_t)mesh->nnodes * sizeof(*mesh->size_field)
-    );
+    double *sizes = mesh->size_field;
 
     if (sizes == NULL) {
         fprintf(stderr, "Allocation de size_field impossible.\n");
@@ -177,9 +175,19 @@ static int point_encroaches_segment(mesh_st const *mesh, double const *point, ui
 }
 
 
+static int respects_min_spacing(const mesh_st *mesh, const double point[2], double min_spacing){
+    for (uint32_t v = 0; v < mesh->nnodes; ++v) {
+        double dx = point[0] - mesh->nodes[2 * v];
+        double dy = point[1] - mesh->nodes[2 * v + 1];
+        if (dx * dx + dy * dy < min_spacing * min_spacing) return 0;
+    }
+    return 1;
+}
 uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields, uint32_t nfields, cavity_st *cavity){
     double rho = 2.0; // Aspect ratio threshold for bad triangles
     double target_size = 0.1; // Target size for bad triangles
+    const double min_spacing = 0.1 * target_size;
+    (void)boundary; // The current twins identify the boundary after every insertion.
     int inserted = 0;
     for (uint32_t T = 0 ; T < mesh->nelems; T++){
         // Is the triangle bad ?
@@ -194,32 +202,41 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
             // Degenerate triangle, skip it
             continue;
         }
-        uint32_t seed = stochastic_visibility_walk(mesh, circumcenter, T);
+
 
         // Does it encroach any boundary segment ?
         int hit = -1;
-        for (uint32_t j = 0; j < boundary->nedges; ++j) {
-            int he = (int)boundary->edges[j];
+        for (uint32_t he = 0; he < 3 * mesh->nelems; ++he) {
+            if (mesh->twin[he] != -1) continue;
             uint32_t v0 = get_he_origin(mesh, he);
             uint32_t v1 = get_he_origin(mesh, get_he_next(he));
             if (point_encroaches_segment(mesh, circumcenter, v0, v1)){
-                printf("Circumcenter of triangle %u encroaches boundary segment (%u, %u).\n", T, v0, v1);
-                hit = j;
+
+                hit = he;
                 break; // We found an encroached segment, no need to check further
             }
         }
         if (hit >= 0){
             // Split segment, update boundary
-            printf("Splitting boundary segment %u.\n", hit);
-            uint32_t he = boundary->edges[hit];
+
+            uint32_t he = (uint32_t)hit;
             uint32_t v0 = get_he_origin(mesh, he);
             uint32_t v1 = get_he_origin(mesh, get_he_next(he));
+            double candidate[2] = {
+                0.5 * (mesh->nodes[2*v0] + mesh->nodes[2*v1]),
+                0.5 * (mesh->nodes[2*v0+1] + mesh->nodes[2*v1+1])
+            };
+            if (!respects_min_spacing(mesh, candidate, min_spacing)) continue;
             uint32_t midpoint = split_segment(mesh, v0, v1, cavity, he);
             if (midpoint == VERTEX_INFINITY) continue;
+            //printf("Split boundary segment (%u, %u) at node %u.\n", v0, v1, midpoint);
+            interpolate_fields_splitting(fields, nfields, v0, v1, midpoint);
         }
-        else if (seed != VERTEX_INFINITY) {
+        else {
+            if (!respects_min_spacing(mesh, circumcenter, min_spacing)) continue;
+            uint32_t seed = stochastic_visibility_walk(mesh, circumcenter, T);
+            if (seed == VERTEX_INFINITY) continue;
             // The circumcenter does not encroach any boundary segment, we can insert it
-            printf("Inserting circumcenter of triangle %u at (%f, %f).\n", T, circumcenter[0], circumcenter[1]);
             uint32_t new_point_index = mesh->nnodes;
             mesh->nnodes += 1;
             if (mesh->nnodes >= mesh->nodes_capacity) {
@@ -229,21 +246,59 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
                     continue; // Insertion failed
                 } 
             }
-            mesh->nodes[2 * new_point_index] = circumcenter[0];
-            mesh->nodes[2 * new_point_index + 1] = circumcenter[1];
+            double px = circumcenter[0];
+            double py = circumcenter[1];
+            mesh->nodes[2 * new_point_index] = px;
+            mesh->nodes[2 * new_point_index + 1] = py;
+            uint32_t A = mesh->elems[3*seed]; uint32_t B = mesh->elems[3*seed+1]; uint32_t C = mesh->elems[3*seed+2];
+            double ax = mesh->nodes[2*A]; double ay = mesh->nodes[2*A+1];
+            double bx = mesh->nodes[2*B]; double by = mesh->nodes[2*B+1];
+            double cx = mesh->nodes[2*C]; double cy = mesh->nodes[2*C+1];
+            double det = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+            // Le triangle doit être non dégénéré (det différent de zéro).
+
+            double wb = ((px - ax) * (cy - ay) - (py - ay) * (cx - ax)) / det;
+            double wc = ((bx - ax) * (py - ay) - (by - ay) * (px - ax)) / det;
+            double wa = 1.0 - wb - wc;
             uint32_t inserted_in = insert_point(mesh, new_point_index, cavity, seed);
             if (inserted_in == VERTEX_INFINITY) {
                 printf("Error in student_mesh.c/%s: Insertion of circumcenter failed.\n", __FUNCTION__);
                 mesh->nnodes -= 1; // Rollback insertion
                 continue;
             }
-            printf("Inserted circumcenter of triangle %u at (%f, %f) into triangle %u.\n", T, circumcenter[0], circumcenter[1], inserted_in);
+            interpolate_fields_insertion(mesh, fields, nfields, A, B, C, new_point_index, wa, wb, wc);
             initialize_naive_size_field(mesh); // Initialize the size field for the new point
         }
-        else continue;
         return 1; // We inserted a point, we can return now to avoid modifying the mesh while iterating over it
     }
     return inserted;
+}
+
+void interpolate_fields_splitting(double **fields, uint32_t nfields, uint32_t v0, uint32_t v1, uint32_t midpoint)
+{
+    if (fields == NULL || *fields == NULL || nfields == 0) {
+        return;
+    }
+
+    double *values = *fields;
+    for (uint32_t i = 0; i < nfields; ++i) {
+        double f0 = values[v0 * nfields + i];
+        double f1 = values[v1 * nfields + i];
+        values[midpoint * nfields + i] = 0.5 * (f0 + f1);
+    }
+}
+
+void interpolate_fields_insertion(mesh_st *mesh, double **fields, uint32_t nfields, uint32_t a, uint32_t b, uint32_t c, uint32_t new_point_index, 
+    double wa, double wb, double wc){
+    if (fields != NULL && *fields != NULL) {
+        double *values = *fields;
+        for (uint32_t i = 0; i < nfields; ++i) {
+            values[(size_t)new_point_index * nfields + i] =
+                wa * values[(size_t)a * nfields + i] +
+                wb * values[(size_t)b * nfields + i] +
+                wc * values[(size_t)c * nfields + i];
+        }
+    }
 }
 
 // Main Chew refinement function. je vais exploser mon ecran
@@ -259,8 +314,21 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
     // As I understood it pfields is the data (speed, pressure) at each node
     // Because we are adding nodes we need to interpolate this data at the new nodes
 
-    // Helper to access the real data.
-    double * pfields = (fields != NULL && nfields > 0) ? *fields : NULL;
+    const uint32_t max_added_nodes = 32;
+    double *pfields = NULL;
+
+    if (fields != NULL && *fields != NULL && nfields > 0) {
+        size_t max_nodes = (size_t)mesh->nnodes + max_added_nodes;
+        if (max_nodes > SIZE_MAX / sizeof *pfields / nfields) {
+            return 0;
+        }
+
+        pfields = realloc(*fields, max_nodes * nfields * sizeof *pfields);
+        if (pfields == NULL) {
+            return 0;  // *fields pointe toujours vers l'ancien tableau.
+        }
+        *fields = pfields;
+    }
 
 
     cavity_st cavity = {0};
@@ -269,7 +337,6 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
     }
     uint32_t added_nodes = 0;
 
-    uint32_t max_added_nodes = 32; // Maximum number of iterations to avoid infinite
     while (added_nodes < max_added_nodes) {
         uint32_t inserted = mesh_refine_step(mesh, boundary, &pfields, nfields, &cavity);
         if (!inserted) {

@@ -70,9 +70,9 @@ boundary_st read_boundary_from_file(char const* fname) {
 int main(int argc, char ** argv) {
 
     double T = 100;  // The final time
-    double dt = 0.001;  // A single time step
-    double fps = 600.0; // Frame per second
-    double beta = 1;
+    double dt = 0.0001;  // A single time step
+    double fps = 60.0; // Frame per second
+    double beta = 0.5;
                        
     char const* bnd_file = NULL;
     char const* mesh_file = NULL;
@@ -170,7 +170,7 @@ int main(int argc, char ** argv) {
     solver_st* solver = solver_create();
     double* uvp = calloc(3*mesh.nnodes, sizeof(double));
 
-    node_type_et * node_type = calloc(mesh.nnodes, sizeof(node_type_et)); // Type of nodes: BULK, FREE_SURFACE, WALL
+
     int result = EXIT_SUCCESS;
 
     // Build the quadtree of the solid_boundary
@@ -178,7 +178,7 @@ int main(int argc, char ** argv) {
     quadtree_set_edges(solid_qt, solid_boundaries.nodes, solid_boundaries.edges, solid_boundaries.nnodes, solid_boundaries.nedges);
     quadtree_build(solid_qt);
 
-    for (double t = 0.0; t <= T; t += dt) {
+    for (double t = 0.0; t <= T; t += props.dt) {
 
         // Compute the mesh
         mesh_triangulate(&mesh);
@@ -186,26 +186,35 @@ int main(int argc, char ** argv) {
         // Compute the alpha-shape 
         alpha_filter_local(&mesh, ALPHA_AVERAGE);
 
-        // Adapt the mesh 
-        //mesh_adapt(&mesh, &fluid_boundaries, NULL, 0);
+        mesh_adapt(&mesh, NULL, &uvp, 3);
 
-        // Check which nodes are close to the solid boundaries (coloring)
         boundary_st fluid_boundaries = {0};
         if (!pfem_prepare_solver_mesh(&mesh, uvp, &fluid_boundaries)) {
             fprintf(stderr, "Cannot prepare the fluid mesh at t=%g (%u triangles).\n", t, mesh.nelems);
             result = EXIT_FAILURE;
             break;
         }
-        for (int i = 0; i < mesh.nnodes; i++){
+
+        node_type_et *node_type = malloc((size_t)mesh.nnodes * sizeof *node_type);
+        if (node_type == NULL) {
+            result = EXIT_FAILURE;
+            free(fluid_boundaries.edges);
+            break;
+        }
+
+        // Check which nodes are close to the solid boundaries (coloring)
+        
+        for (uint32_t i = 0; i < mesh.nnodes; ++i) {
             node_type[i] = BULK;
         }
         classify_nodes(node_type, &fluid_boundaries, solid_qt);
 
         // Choose dt using the mesh size and velocity
-        props.dt = compute_dt(&mesh, uvp, beta, dt);
+        //props.dt = compute_dt(&mesh, uvp, beta, dt);
         
         solver_status_st status = solve_navier_stokes(solver, mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, node_type, fluid_boundaries.edges, fluid_boundaries.nedges, &props, uvp);
         if (!status.success){
+            free(node_type);
             free(fluid_boundaries.edges);
             result = EXIT_FAILURE;
             break;
@@ -218,6 +227,9 @@ int main(int argc, char ** argv) {
         // Advect the nodes
         advect_nodes(&mesh, &fluid_boundaries, node_type, solid_qt, uvp, props);
 
+        free(node_type);
+        free(fluid_boundaries.edges);
+
         scene_add_nodes(mesh.nodes, mesh.nnodes);
         scene_add_mesh(mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, uvp, 3, 2);
         scene_add_edges(solid_boundaries.nodes, solid_boundaries.nnodes, solid_boundaries.edges, solid_boundaries.nedges);
@@ -227,11 +239,10 @@ int main(int argc, char ** argv) {
     
     free(mesh.nodes);
     free(mesh.elems);
-    free(node_type);
     free(solid_boundaries.nodes);
     free(solid_boundaries.edges);
     free(uvp);
     
     solver_destroy(solver);
-    return EXIT_SUCCESS;
+    return result;
 }

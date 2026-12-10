@@ -26,6 +26,16 @@ int mesh_allocate_twins(mesh_st* mesh, uint32_t min_nelems){
     return 1; // Allocation successful
 }
 
+int mesh_allocate_size_field(mesh_st* mesh, uint32_t min_nnodes){
+    if (mesh->size_field == NULL){
+        mesh->size_field = malloc((size_t)min_nnodes * sizeof(*mesh->size_field));
+        if (mesh->size_field == NULL){
+            return -1; // Allocation failed
+        }
+    }
+    return 1; // Allocation successful
+}
+
 int mesh_allocate_startHE(mesh_st* mesh, uint32_t min_nelems){
     if (mesh->startHE == NULL){
         mesh->startHE = (uint32_t*)malloc(sizeof(uint32_t) * min_nelems);
@@ -169,11 +179,11 @@ int remove_triangle(mesh_st* mesh, uint32_t T){
     return 0;
 }
 
-uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0){
+static uint32_t insert_point_in_triangle(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0, int split_he){
     if (p >= mesh->nnodes) return VERTEX_INFINITY;
     if (T0 >= mesh->nelems || mesh->nelems > cavity->elems_capacity)
         return VERTEX_INFINITY;
-    uint32_t T_current = stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0);
+    uint32_t T_current = split_he >= 0 ? T0 : stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0);
     if (T_current == VERTEX_INFINITY) {
             return -1;
         }
@@ -183,11 +193,15 @@ uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0)
     if (required > mesh->elems_capacity) {
         if (increase_elems_capacity(mesh) < 0) return VERTEX_INFINITY;
     }
-    retriangulating(mesh, p, cavity);
+    if (retriangulating(mesh, p, cavity, split_he) < 0) return VERTEX_INFINITY;
     return T_current;
 }
 
 
+
+uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0){
+    return insert_point_in_triangle(mesh, p, cavity, T0, -1);
+}
 
 uint32_t split_segment(mesh_st* mesh, uint32_t v0, uint32_t v1, cavity_st* cavity, uint32_t he) {
     // Compute the midpoint of the segment
@@ -198,10 +212,7 @@ uint32_t split_segment(mesh_st* mesh, uint32_t v0, uint32_t v1, cavity_st* cavit
     // Add the new point to the mesh
     uint32_t new_point_index = mesh->nnodes;
     mesh->nnodes += 1;
-
-    if (mesh->nnodes == 363){
-        printf("Debug: Inserting new point at index %u with coordinates (%f, %f).\n", new_point_index, midpoint[0], midpoint[1]);
-    }
+    
     
     if (mesh->nnodes >= mesh->nodes_capacity) {
         if (increase_nodes_capacity(mesh) < 0){
@@ -213,7 +224,7 @@ uint32_t split_segment(mesh_st* mesh, uint32_t v0, uint32_t v1, cavity_st* cavit
     mesh->nodes[2 * new_point_index + 1] = midpoint[1];
 
     // Insert the new point into the triangulation
-    uint32_t T_current = insert_point(mesh, new_point_index, cavity, T0);
+    uint32_t T_current = insert_point_in_triangle(mesh, new_point_index, cavity, T0, he);
     if (T_current == VERTEX_INFINITY) {
         mesh->nnodes -= 1; // Rollback insertion
         printf("Error in student_mesh.c/%s: Insertion of new point failed.\n", __FUNCTION__);

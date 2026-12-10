@@ -17,4 +17,9 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
 
 uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields, uint32_t nfields, cavity_st *cavity);
 
+void interpolate_fields_splitting(double **fields, uint32_t nfields, uint32_t v0, uint32_t v1, uint32_t midpoint);
+
+void interpolate_fields_insertion(mesh_st *mesh, double **fields, uint32_t nfields, uint32_t a, uint32_t b, uint32_t c, uint32_t new_point_index, 
+    double wa, double wb, double wc);
+
 #endif /* STUDENT_REFINEMENT_H */

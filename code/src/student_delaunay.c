@@ -308,7 +308,7 @@ uint32_t find_he_on_cavity_rim(mesh_st* mesh, cavity_st* cavity) {
 
 // REWRITTEN BY MR. CLAUDE because the original one didn't work when splitting an edge and inserting a point on it
 // I have little to no clue about how it works so I will maybe try to rewrite it in a more understandable way, but I will keep the original one for now
-int retriangulating(mesh_st* mesh, uint32_t p, cavity_st* cavity) {
+int retriangulating(mesh_st* mesh, uint32_t p, cavity_st* cavity, int split_he) {
     const uint32_t k = cavity->rim_nedges;
     const uint32_t old_nelems = mesh->nelems;
 
@@ -325,7 +325,10 @@ int retriangulating(mesh_st* mesh, uint32_t p, cavity_st* cavity) {
         if (a == VERTEX_INFINITY || b == VERTEX_INFINITY) continue;
 
         double o = orient2d(&mesh->nodes[2*a], &mesh->nodes[2*b], &mesh->nodes[2*p]);
-        if (o == 0 && cavity->rim_twin_he[i] == -1) {
+        // A rounded midpoint can lie slightly off the edge being split.
+        int on_split_edge = split_he >= 0 && a == mesh->elems[split_he]
+                            && b == mesh->elems[get_he_next(split_he)];
+        if ((on_split_edge || o == 0) && cavity->rim_twin_he[i] == -1) {
             // p lies on a boundary edge with nothing behind it:
             // this edge becomes (a,p) + (p,b), no triangle is built on it
             flat[i] = 1;

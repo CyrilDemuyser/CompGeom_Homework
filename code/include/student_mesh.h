@@ -8,6 +8,8 @@ int mesh_allocate_triangles(mesh_st* mesh, uint32_t min_nelems);
 
 int mesh_allocate_startHE(mesh_st* mesh, uint32_t min_nelems);
 
+int mesh_allocate_size_field(mesh_st* mesh, uint32_t min_nnodes);
+
 int is_ghost_triangle(mesh_st* mesh, uint32_t elem_index);
 
 int mesh_allocate_twins(mesh_st* mesh, uint32_t min_nelems);
