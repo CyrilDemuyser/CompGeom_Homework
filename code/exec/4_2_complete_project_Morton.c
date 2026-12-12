@@ -17,11 +17,12 @@
 #include "project_display.h"
 // additional includes from the project
 #include "student_alpha.h"
-#include "student_spatial_search.h"
+#include "student_spatial_search_Morton.h"
 #include "student_pfem.h"
 #include "student_refinement.h"
 
 // ===== MORTON OPTIMIZATION =====
+// YET TO BE IMPLEMENTED (for now it's a copy)
 
 /* This is a very simple skeleton for your final project. 
  *

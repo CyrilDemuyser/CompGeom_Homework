@@ -1,6 +1,4 @@
-// Everything that we need in 4_complete_project but that wasnt in coded yet
-// Maybe we can put those functions somewhere else idk
-// 🤑
+// Set of helper functions for 4_1_complete_project.c
 #include "student_pfem.h"
 #include <stdlib.h>
 #include <limits.h>

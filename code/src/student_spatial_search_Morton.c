@@ -6,6 +6,21 @@
 #include <stdio.h>
 #include "predicates.h"
 
+// ===============================================================================
+// YET TO BE IMPLEMENTED!!! (for now it's just a copy of student_spatial_search.c)
+// ===============================================================================
+
+// ===== MORTON OPTIMIZATION =====
+/*
+All functions with the same name as the other '4_complete_project.c' file have been renamed
+to avoid confucion in case of calling them in the same executable.
+In particular:
+- morton_quadtree(...)                 →   morton_quadtree_new(...)
+- quadtree_build(...)                  →   morton_quadtree_build(...)
+- quadtree_find_closest_edge(...)      →   morton_quadtree_find_closest_edge(...)
+- quadtree_find_intersecting_edge(...) →   morton_quadtree_find_intersecting_edge(...)
+*/
+
 /* Function documentation is in student_spatial_search_Morton.h
  *
  * Some inline functions of interest are defined there
