@@ -4,17 +4,18 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
-#include <errno.h>
-#include <float.h>
-#include <time.h>
+#include <errno.h>  // to detect errors in file and argument conversions
+#include <float.h>  // provides numerical limits, including DBL_EPSILON
+#include <time.h>   // generate timestamps for simulation output directories
 #ifdef _WIN32
-#include <direct.h>
+#include <direct.h> // create directories on Windows
 #else
-#include <sys/stat.h>
+#include <sys/stat.h>   // create directories on Linux
 #endif
 #include "project_solver.h"
 #include "student_triangulation.h"
 #include "project_display.h"
+// additional includes from the project
 #include "student_alpha.h"
 #include "student_spatial_search.h"
 #include "student_pfem.h"
@@ -26,7 +27,7 @@
  */
 
 void print_usage(void) {
-    printf(
+    printf( // some additions have been made!!
             "USAGE: ./exec/complete_project [--help] -T <final time> -dt <time step> -f <max fps> --initial-mesh <file> --initial-boundary <file>\n"
             "\t -T  FLOAT  The total time (higher = more winding)\n"
             "\t -dt FLOAT  The time steps\n"
@@ -50,41 +51,56 @@ static int read_index(FILE *file, uint32_t *value) {
     return 1;
 }
 
-static int read_geometry(const char *fname, uint32_t arity, uint32_t *count,
-                         uint32_t *elements, double **nodes, uint32_t **indices) {
+/*
+In the optimization phase we realized that the code was not very robust to invalid input files.
+We added checks to ensure that the input files are valid and that the program can handle errors gracefully.
+The coding of the following helper functions was AI assisted. 
+*/
+
+// Helper function for read_boudary_from_file and read_mesh_from_file
+// → any invalid geometry can cause problems later, inside triangulation, refinement or the solver
+static int read_geometry(
+    const char *fname,  // the name of the file to read (pointer)
+    uint32_t arity,     // 2 for edges (boundary), 3 for triangles (mesh)     
+    uint32_t *count,
+    uint32_t *elements,
+    double **nodes,
+    uint32_t **indices
+){
     FILE *file = fopen(fname, "r");
     if (!file) {
-        perror(fname);
+        perror(fname); // check if the file exists and is readable
         return 0;
     }
     if (!read_index(file, count) || !read_index(file, elements) ||
         *count < arity || *count > INT32_MAX / 6 || *elements > INT32_MAX / arity ||
-        (arity == 2 && !*elements)) goto invalid;
+        (arity == 2 && !*elements)) goto invalid; // check if the number of nodes and elements is valid
 
     *nodes = malloc(2 * (size_t)*count * sizeof **nodes);
     *indices = *elements ? malloc((size_t)arity * *elements * sizeof **indices) : NULL;
-    if (!*nodes || (*elements && !*indices)) goto invalid;
+    if (!*nodes || (*elements && !*indices)) goto invalid; // check if memory allocation was successful
     for (size_t coord = 0; coord < 2 * (size_t)*count; ++coord) {
         if (fscanf(file, "%lf", &(*nodes)[coord]) != 1 || !isfinite((*nodes)[coord]))
-            goto invalid;
-    }
+            goto invalid; 
+    } // check if the coordinates are finite numbers
     for (uint32_t element = 0; element < *elements; ++element) {
         uint32_t *vertices = *indices + arity * element;
         for (uint32_t local = 0; local < arity; ++local) {
             if (!read_index(file, &vertices[local]) || vertices[local] >= *count)
-                goto invalid;
-        }
+                goto invalid; 
+        } // check if vertex indices are non-negative and within the node array
         const double *first = *nodes + 2 * vertices[0];
         const double *second = *nodes + 2 * vertices[1];
-        if (first[0] == second[0] && first[1] == second[1]) goto invalid;
+        if (first[0] == second[0] && first[1] == second[1]) goto invalid; // check if the first two vertices are not the same
         if (arity == 3) {
             const double *third = *nodes + 2 * vertices[2];
             if ((second[0]-first[0]) * (third[1]-first[1]) ==
                 (second[1]-first[1]) * (third[0]-first[0])) goto invalid;
-        }
+        } // check if the three vertices are not collinear (for triangles)
+        // check that the triangle is not degenerate (zero area) by computing the cross product of the vectors formed by the three vertices
     }
     char extra;
-    if (fscanf(file, " %c", &extra) == 1 || ferror(file)) goto invalid;
+    if (fscanf(file, " %c", &extra) == 1 || ferror(file)) goto invalid; // check that there is no unexpected extra content after the geometry
     fclose(file);
     return 1;
 
@@ -100,7 +116,8 @@ mesh_st read_mesh_from_file(char const* fname) {
     mesh_st mesh = {0};
     if (!read_geometry(fname, 3, &mesh.nnodes, &mesh.nelems, &mesh.nodes, &mesh.elems))
         return (mesh_st){0};
-    mesh.nodes_capacity = mesh.nnodes;
+    mesh.nodes_capacity = mesh.nnodes; 
+    // ↑ the mesh structure now records how much space has initially been allocated for nodes
     return mesh;
 }
 
@@ -112,6 +129,8 @@ boundary_st read_boundary_from_file(char const* fname) {
     return boundary;
 }
 
+// Automatically create a directory for each simulation run
+// (instead of dumping every result into the same folder)
 static int create_directory(const char *path) {
 #ifdef _WIN32
     return _mkdir(path);
@@ -151,13 +170,24 @@ static int prepare_export(const char *prefix, char *output, size_t capacity) {
             printf("VTK output: %s\n", directory);
             return 1;
         }
-        if (errno != EEXIST) {
+        if (errno != EEXIST) { // check if the directory already exists, if not, report the error
+            fprintf(stderr, "Cannot create directory %s\n", directory);
             perror(directory);
             return 0;
         }
     }
+    // timestamp and run number prevent different simulations from overwriting one another
     return 0;
 }
+
+/*
+The simulation evolves over time. Saving its state at different moments allows us to:
+- Reconstruct the evolution of the fluid;
+- Inspect the mesh at different time steps;
+- Compare different simulation parameters;
+- Visualize results using ParaView.
+*/
+
 
 int main(int argc, char ** argv) {
 
@@ -168,11 +198,12 @@ int main(int argc, char ** argv) {
                        
     char const* bnd_file = NULL;
     char const* mesh_file = NULL;
+    // added by Cyril
     const char *export_prefix = "simulation";
     unsigned long long step = 0;
     unsigned long long save_every = 100;
     double save_dt = 0.0;
-    int cadence_set = 0;
+    int cadence_set = 0; // safeguard to ensure that only one of the two save options is used
 
     int cur_arg = 1;
     while (cur_arg < argc) {
@@ -180,10 +211,15 @@ int main(int argc, char ** argv) {
         // There is a value to read 
         if (cur_arg + 1 < argc) {
             if (strcmp("--save-every", argv[cur_arg]) == 0 || strcmp("--save-dt", argv[cur_arg]) == 0) {
+                /*
+                Make the distinction between:
+                - Save every N simulation steps (--save.every)
+                - Save at intervals of simulated time (--save-dt)
+                */
                 if (cadence_set) {
                     fprintf(stderr, "Choose either --save-every or --save-dt once.\n");
-                    return EXIT_FAILURE;
-                }
+                    return EXIT_FAILURE; // ensure that only one of the two save options is used
+                } // → avoids ambiguous output scheduling
                 const char *value = argv[cur_arg+1];
                 char *end;
                 errno = 0;
@@ -204,7 +240,7 @@ int main(int argc, char ** argv) {
                 cur_arg += 2;
                 continue;
             }
-            if (strcmp("--export", argv[cur_arg]) == 0) {
+            if (strcmp("--export", argv[cur_arg]) == 0) { // added option to specify the export prefix for output files
                 export_prefix = argv[cur_arg+1];
                 cur_arg += 2;
                 continue;
@@ -251,7 +287,7 @@ int main(int argc, char ** argv) {
     boundary_st solid_boundaries = {0};
     mesh_st mesh = {0};
 
-    physical_props_st props = {
+    physical_props_st props = { // water properties at 20°C
         .density = 1000.0,
         .viscosity = 1e-3,
         .gravity = {0.0, -9.81},
@@ -285,6 +321,7 @@ int main(int argc, char ** argv) {
 
     if (mesh_file) {
         mesh = read_mesh_from_file(mesh_file);
+        // Error handling when loading geometry (added by Cyril)
         if (!mesh.nodes) {
             free(solid_boundaries.nodes);
             free(solid_boundaries.edges);
@@ -295,7 +332,17 @@ int main(int argc, char ** argv) {
         free(mesh.elems);
         mesh.elems = NULL;
         mesh.nelems = 0;
-    } else {
+        /*
+        The program deliberately discards the initial triangles,
+        
+        The triangles are RECONSTRUCTED by Delaunay triangulation during the simulation.
+        - In PFEM: the connectivity must be reconstructed as the fluid particles move.
+        → The original mesh can therefore provide an initial particle distribution,
+        without requiring its original triangulation to remain valid.
+        */
+    } 
+    
+    else{
         // Default mesh is a disk centered at (0, 0.5)
         uint32_t const default_n = 1000;
         mesh.nodes = malloc(2*sizeof(double)*default_n);
@@ -329,17 +376,21 @@ int main(int argc, char ** argv) {
     unsigned long long counter = 0;
     double next_save = save_dt;
 
-    for (double t = 0.0; t < T;) {
-
-        
+    for (double t = 0.0; t < T;) { // loop instructions changed! the step is now calculated dynamically
+        // → see code after : props.dt = compute_dt(&mesh, uvp, beta, dt);
 
         // Compute the mesh
         mesh_triangulate(&mesh);
         
         // Compute the alpha-shape 
-        alpha_filter_local(&mesh, ALPHA_AVERAGE);
+        alpha_filter_local(&mesh, ALPHA_AVERAGE); // from student_alpha.h
 
         // Filter triangles crossing boundaries
+        /*
+        The alpha shape identifies a plausible fluid domain, but triangles can still cross solid boundaries.
+        This is a problem for the solver, which requires a valid mesh.
+        → The function filter_wall_crossing_triangles removes triangles that cross solid boundaries.
+        */
         filter_wall_crossing_triangles(&mesh, solid_qt);
 
         boundary_st fluid_boundaries = {0};
@@ -350,12 +401,25 @@ int main(int argc, char ** argv) {
             break;
         }
 
-        // Build the quadtree of the fluid
+        // → Build the quadtree of the fluid (inspired from Nathan's course)
+        /*
+        REVISION OF CONCEPTS:
+        - A size field is a scalar field that defines the desired size of elements (triangles) in a mesh at different locations in the domain.
+          It is used to control the level of refinement or coarsening of the mesh based on specific criteria, such as geometry, solution features, or user-defined parameters.
+          The size field is typically represented as a function that assigns a target size value to each point in the domain. 
+          The size field can vary spatially, allowing for adaptive mesh refinement in regions of interest while keeping a coarser mesh in less critical areas.
+        - A quadtree is a tree data structure that recursively subdivides a 2D space into four quadrants or regions.
+          Each node in the quadtree represents a rectangular region of space, and it can
+          either be a leaf node (containing data) or an internal node (subdividing the space further).
+        
+        → The quadtree is used to efficiently store and query the size field information, allowing for adaptive mesh refinement.
+        */
+        
         quadtree_st *fluid_qt = quadtree_new(8, 32);
         quadtree_set_edges(fluid_qt, fluid_boundaries.nodes, fluid_boundaries.edges, fluid_boundaries.nnodes, fluid_boundaries.nedges);
         quadtree_build(fluid_qt);
-
-        int status_size = update_size_field(&mesh, &fluid_boundaries, fluid_qt);
+        
+        int status_size = update_size_field(&mesh, &fluid_boundaries, fluid_qt); // Adapt the mesh (temp)
 
         quadtree_destroy(fluid_qt);
         free(fluid_qt);
@@ -366,7 +430,7 @@ int main(int argc, char ** argv) {
             break;
         }
 
-        mesh_adapt(&mesh, NULL, &uvp, 3);
+        mesh_adapt(&mesh, NULL, &uvp, 3); // Adapt the mesh
 
         fluid_boundaries = (boundary_st){0};
 
@@ -374,8 +438,16 @@ int main(int argc, char ** argv) {
             result = EXIT_FAILURE;
             break;
         }
+        /*
+        Reconstruct the fluid boundary again because mesh adaptation can change:
+        - number of nodes;
+        - number of triangles;
+        - connectivity of the mesh;
+        - boundary edges.
+        The boundary reconstructed before adaptation is no longer guaranteed to represent the adapted mesh.
+        */
 
-        node_type_et *node_type = malloc((size_t)mesh.nnodes * sizeof *node_type);
+        node_type_et *node_type = malloc((size_t)mesh.nnodes * sizeof *node_type); // node classification: BULK, FREE_SURFACE, WALL
         if (node_type == NULL) {
             result = EXIT_FAILURE;
             free(fluid_boundaries.edges);
@@ -390,10 +462,10 @@ int main(int argc, char ** argv) {
         classify_nodes(node_type, &fluid_boundaries, solid_qt);
 
         // Choose dt using the mesh size and velocity
-        //
         props.dt = compute_dt(&mesh, uvp, beta, dt);
-
-        if (props.dt < 1e-6) {
+        
+        // Constrain the displacement to the solid boundaries
+        if (props.dt < 1e-6) { // handling extremely small tipe steps
             double closest_node = find_closest_nodes(&mesh);
             free(node_type);
             free(fluid_boundaries.edges);
@@ -415,10 +487,13 @@ int main(int argc, char ** argv) {
                 break;
             }
             continue;
+            // Instead of continuing with an impractically small time step, 
+            // it attempts to remove a problematic node and reconstruct the fluid mesh.
         }
-        props.dt = fmin(props.dt, T - t);
+        props.dt = fmin(props.dt, T - t); // step size is calculated dynamically to avoid overshooting the final time T
         
         solver_status_st status = solve_navier_stokes(solver, mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, node_type, fluid_boundaries.edges, fluid_boundaries.nedges, &props, uvp);
+        // Handle solver failure
         if (!status.success){
             free(node_type);
             free(fluid_boundaries.edges);
@@ -426,13 +501,10 @@ int main(int argc, char ** argv) {
             break;
         }
 
-        // Constrain the displacement to the solid boundaries
-
         
-
         // Advect the nodes
         advect_nodes(&mesh, &fluid_boundaries, node_type, solid_qt, uvp, props);
-        t += props.dt;
+        t += props.dt; // ← time is advanced here (instead of putting it in the round brackets of the for loop)
 
         double time_limit = t + 8.0 * DBL_EPSILON * t;
         int save_now = save_dt > 0.0 ? time_limit >= next_save : counter % save_every == 0;
