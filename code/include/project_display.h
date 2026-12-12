@@ -78,6 +78,8 @@ int scene_add_nodes(double const * nodes, uint32_t nnodes);
  *         returns 0 at once, until display_wait())
  */
 int display(void);
+/* Same controls as display(), with a caller-supplied window title. */
+int display_with_title(const char *title);
 
 /* Keeps the last scene shown on screen until the user closes the window,
  * then frees the viewer. The next display() call opens a new window. */

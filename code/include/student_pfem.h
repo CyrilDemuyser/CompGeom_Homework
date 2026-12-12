@@ -11,6 +11,9 @@ extern "C" {
 
 double compute_dt(mesh_st *mesh, double* uvp, double beta, double dt_max);
 
+int pfem_save_step(const char *filename, const mesh_st *mesh, const double *uvp,
+                   const node_type_et *node_type, double time, double dt);
+
 int pfem_prepare_solver_mesh(mesh_st *mesh, double *uvp, boundary_st *boundary);
 
 int classify_nodes(node_type_et *node_type, boundary_st *fluid_boundary,
@@ -18,6 +21,8 @@ int classify_nodes(node_type_et *node_type, boundary_st *fluid_boundary,
 
 int advect_nodes(mesh_st *mesh, boundary_st *fluid_boundary, node_type_et *node_type,
                  quadtree_st *solid_qt, double *uvp, physical_props_st props);
+
+int filter_wall_crossing_triangles(mesh_st *mesh, quadtree_st *solid_qt);
 
 #ifdef __cplusplus
 }

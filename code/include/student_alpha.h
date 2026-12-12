@@ -50,6 +50,8 @@ typedef enum {
     ALPHA_MAXIMUM
 } alpha_method_t;
 
+double triangle_local_alpha(const mesh_st *mesh, uint32_t t, alpha_method_t method);
+
 
 int alpha_filter_local(
     // Filters the triangles of a Delaunay triangulation based on the alpha shape criterion using a local method.

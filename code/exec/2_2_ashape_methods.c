@@ -102,99 +102,79 @@ static void advect_node_rk4(double * const nodes, uint32_t nnodes, double dt, do
     }
 }
 
-/*
-A new mesh is created and triangulated for every alpha
-aggregation method so that the three experiments start
-from exactly the same point cloud and Delaunay mesh.
-→ Returns 1 if the display should continue, 0 otherwise.
-*/
-static int run_alpha_test(double *initial_nodes, uint32_t n, double T, double dt, double fps, int alpha_mode, const char *method_name) {
-    // Helper function to run a single alpha-shape test with the specified aggregation method
-    printf("\n========================================\n");
-    printf(" Alpha-shape method: %s\n", method_name);
-    printf("========================================\n");
-
-    double *nodes = malloc((size_t)(2 * n) * sizeof(*nodes));
-
-    if (nodes == NULL) {
-        fprintf(stderr, "Allocation of nodes impossible.\n");
-        return 0;
+static int compare_alpha_methods(mesh_st *mesh, double T, double dt, double fps) {
+    enum { panels = 3 };
+    const alpha_method_t methods[panels] = {ALPHA_MINIMUM, ALPHA_AVERAGE, ALPHA_MAXIMUM};
+    size_t n = mesh->nnodes;
+    // A planar triangulation of n points has fewer than 2*n triangles.
+    double *positions = malloc(panels * 2 * n * sizeof *positions);
+    uint32_t *elements = malloc(panels * 6 * n * sizeof *elements);
+    int status = EXIT_SUCCESS;
+    if (!positions || !elements) {
+        free(positions);
+        free(elements);
+        return EXIT_FAILURE;
     }
 
-    memcpy(nodes, initial_nodes, (size_t)(2 * n) * sizeof(*nodes));
-
-    int display_continue = 1;
-
-    for (double t = 0.0; t < T && display_continue; t += dt) {
-
-        struct timespec t0, t1;
-        timespec_get(&t0, TIME_UTC);
-    
-        // Create a new mesh with the advected nodes
-        mesh_st mesh = {
-            .nodes = nodes,
-            .elems = NULL,
-            .size_field = NULL,
-            .nnodes = n,
-            .nelems = 0
-        };
-
-        // Step 1: Delaunay triangulation of the input points
-        mesh_triangulate(&mesh);
-
-        printf("Delaunay triangulation: %u triangles\n", mesh.nelems);
-
-        // Step 2: Compute the alpha shape using the specified aggregation method
-        printf("Computing alpha shape using %s aggregation...\n", method_name);
-        alpha_filter_local(&mesh, alpha_mode);
-
-        printf("After alpha filtering: %u triangles\n", mesh.nelems);
-
-        // Step 3: Display the resulting alpha shape
-        scene_add_mesh(
-            mesh.nodes,
-            mesh.nnodes,
-            mesh.elems,
-            mesh.nelems,
-            NULL,
-            0,
-            0
-        );
-
-        int display_continue = display();
-
-        free(mesh.elems);
-        free(mesh.twin);
-        free(mesh.startHE);
-        free(mesh.size_field);
-
-        if (!display_continue) {
+    for (double t = 0.0; t < T; t += dt) {
+        struct timespec start, finish;
+        timespec_get(&start, TIME_UTC);
+        mesh_triangulate(mesh);
+        if (!mesh->nelems) {
+            status = EXIT_FAILURE;
             break;
         }
 
-        advect_node_rk4(nodes, n, dt, t, T);
-
-        timespec_get(&t1, TIME_UTC);
-
-        double const frame_time =
-            (t1.tv_sec - t0.tv_sec)
-            + (t1.tv_nsec - t0.tv_nsec) * 1e-9;
-
-        if (frame_time < 1.0 / fps) {
-            sleep_ms((int64_t)(1000.0 * (1.0 / fps - frame_time)));
+        uint32_t counts[panels] = {0};
+        for (uint32_t tri = 0; tri < mesh->nelems; ++tri) {
+            double radius = triangle_circumradius(mesh, tri);
+            for (int p = 0; p < panels; ++p) {
+                if (radius <= triangle_local_alpha(mesh, tri, methods[p])) {
+                    uint32_t *dst = elements + p * 6 * n + 3 * counts[p]++;
+                    memcpy(dst, mesh->elems + 3 * tri, 3 * sizeof *dst);
+                }
+            }
         }
+
+        // Fit all three copies with the same scale and centre at this step.
+        double xmin = mesh->nodes[0], xmax = xmin;
+        double ymin = mesh->nodes[1], ymax = ymin;
+        for (size_t i = 0; i < n; ++i) {
+            xmin = fmin(xmin, mesh->nodes[2*i]);
+            xmax = fmax(xmax, mesh->nodes[2*i]);
+            ymin = fmin(ymin, mesh->nodes[2*i+1]);
+            ymax = fmax(ymax, mesh->nodes[2*i+1]);
+        }
+        double extent = fmax(xmax - xmin, ymax - ymin);
+        for (int p = 0; p < panels; ++p) {
+            double *xy = positions + p * 2 * n;
+            for (size_t i = 0; i < n; ++i) {
+                xy[2*i] = (mesh->nodes[2*i] - (xmin+xmax)/2) / extent + 1.1*p;
+                xy[2*i+1] = (mesh->nodes[2*i+1] - (ymin+ymax)/2) / extent;
+            }
+            scene_add_mesh(xy, mesh->nnodes, elements + p * 6 * n, counts[p], NULL, 0, 0);
+        }
+
+        char title[160];
+        snprintf(title, sizeof title, "t = %.4g   |   MIN: %u   |   AVG: %u   |   MAX: %u triangles",
+                 t, counts[0], counts[1], counts[2]);
+        if (!display_with_title(title)) break;
+        advect_node_rk4(mesh->nodes, mesh->nnodes, dt, t, T);
+
+        timespec_get(&finish, TIME_UTC);
+        double elapsed = finish.tv_sec - start.tv_sec + (finish.tv_nsec - start.tv_nsec)*1e-9;
+        if (elapsed < 1.0 / fps) sleep_ms((int64_t)(1000.0 * (1.0 / fps - elapsed)));
     }
 
-    free(nodes);
-
-    return display_continue;
+    display_wait();
+    free(elements);
+    free(positions);
+    return status;
 }
-
-
 void print_usage(void) {
     printf(
-        "USAGE: ./exec/2_alpha_comparison "
-        "[-n <number of nodes>]\n"
+        "USAGE: ./exec/2_2_ashape_methods "
+        "[-n <number of nodes>] [-T <duration>] [-dt <time step>] [-f <fps>]\n"
         "\n"
         "\t-n INT    The number of nodes to generate\n"
     );
@@ -210,12 +190,9 @@ int main(int argc, char** argv) {
     double fps = 60.0; // Frame per second
 
     int show_initial_mesh = 0;
-    int show_deleted_elems = 0;
+    int show_deleted_elems = 1;
     
-    if (argc <= 1) {
-        print_usage();
-        return EXIT_FAILURE;
-    }
+
 
     int cur_arg = 1;
     while (cur_arg < argc) {
@@ -278,7 +255,13 @@ int main(int argc, char** argv) {
 
     // Generation of the nodes: 
     //      Fibonacci disk of radius r centered at (0.5, 0.75)
-    double * initial_nodes = malloc(2*n*sizeof(*initial_nodes));
+    if (n < 3 || n > INT32_MAX / 6 || !isfinite(T) || T <= 0 ||
+        !isfinite(dt) || dt <= 0 || !isfinite(fps) || fps <= 0) {
+        print_usage();
+        return EXIT_FAILURE;
+    }
+    double *initial_nodes = malloc(2 * (size_t)n * sizeof *initial_nodes);
+    if (!initial_nodes) return EXIT_FAILURE;
     double const phi = (1.0 + sqrt(5.0))/2.0;
     for (uint32_t i = 0; i < n; ++i) {
         double const theta = i * 2.0 * M_PI * (1.0 - 1.0/phi);
@@ -291,18 +274,24 @@ int main(int argc, char** argv) {
 
 
 
-    // Compare the three alpha-shape aggregation methods
-    run_alpha_test(initial_nodes, n, T, dt, fps, ALPHA_MAXIMUM, "MAXIMUM");
-    run_alpha_test(initial_nodes, n, T, dt, fps, ALPHA_MINIMUM, "MINIMUM");
-    run_alpha_test(initial_nodes, n, T, dt, fps, ALPHA_AVERAGE, "AVERAGE");
+    mesh_st mesh = {.nodes = initial_nodes, .nnodes = n};
+    mesh.size_field = malloc((size_t)n * sizeof *mesh.size_field);
+    if (!mesh.size_field) {
+        free(initial_nodes);
+        return EXIT_FAILURE;
+    }
+    const double radius = 0.50;
+    const double spacing = radius * sqrt(M_PI / n);
+    for (uint32_t i = 0; i < n; ++i) {
+        double r = hypot(mesh.nodes[2*i] - 0.5, mesh.nodes[2*i+1] - 0.75);
+        mesh.size_field[i] = spacing * (2.0 - 1.3 * r / radius);
+    }
 
-    printf("\n========================================\n");
-    printf(" Alpha-shape comparison completed.\n");
-    printf("========================================\n");
-
-
-    free(initial_nodes);
-    return EXIT_SUCCESS;
+    int status = compare_alpha_methods(&mesh, T, dt, fps);
+    free(mesh.nodes);
+    free(mesh.size_field);
+    free(mesh.elems);
+    free(mesh.twin);
+    free(mesh.startHE);
+    return status;
 }
-
-// :D

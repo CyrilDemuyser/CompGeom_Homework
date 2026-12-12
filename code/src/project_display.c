@@ -664,6 +664,11 @@ int scene_add_nodes(double const *nodes, uint32_t nnodes)
  * scene_add_*(), so that display_wait() still shows the last one. */
 int display(void)
 {
+  return display_with_title(NULL);
+}
+
+int display_with_title(const char *title)
+{
   scene.shown = 1;
   if (window == NULL && !openWindow())
     return 0;
@@ -675,9 +680,9 @@ int display(void)
   if (step == 1)
     viewReset();
 
-  char title[64];
-  snprintf(title, sizeof(title), "2D viewer - step %d", step);
-  glfwSetWindowTitle(window, title);
+  char defaultTitle[64];
+  snprintf(defaultTitle, sizeof(defaultTitle), "2D viewer - step %d", step);
+  glfwSetWindowTitle(window, title ? title : defaultTitle);
   return handleEvents();
 }
 

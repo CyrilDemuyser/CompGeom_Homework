@@ -66,11 +66,7 @@ void mesh_triangulate(mesh_st * mesh) {
     //printf("Initial triangle created with %u elements.\n", mesh->nelems);
     //print_triangles(mesh);
 
-    mesh_allocate_size_field(mesh, mesh->nnodes);
-    if (initialize_naive_size_field(mesh) < 0) {
-        mesh->nelems = 0;
-        return;
-    }
+    
 
 
     // Hilbert

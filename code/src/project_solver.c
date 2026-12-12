@@ -358,6 +358,14 @@ void solver_destroy(solver_st* solver) {
     }
 }
 
+static uint32_t componentRoot(uint32_t *parent, uint32_t node) {
+    while (parent[node] != node) {
+        parent[node] = parent[parent[node]];
+        node = parent[node];
+    }
+    return node;
+}
+
 static PetscErrorCode assembleAndSolve(
     KSP ksp, const double* nodes, uint32_t nnodes,
     const uint32_t* elems, uint32_t nelems, const node_type_et* nodeType,
@@ -416,23 +424,46 @@ static PetscErrorCode assembleAndSolve(
     TRY(VecAssemblyBegin(b));
     TRY(VecAssemblyEnd(b));
 
-    /* ---- the strong conditions: u = v = 0 on the walls, and p = 0 at one
-     *      node when no boundary node is free (closed box) ---- */
-    PetscInt* rows = malloc((size_t) (2 * nnodes + 1) * sizeof(PetscInt));
+    PetscInt *rows;
+    uint32_t *parent;
+    PetscBool *pressureFixed;
+    TRY(PetscMalloc1(n, &rows));
+    TRY(PetscMalloc1(nnodes, &parent));
+    TRY(PetscCalloc1(nnodes, &pressureFixed));
     PetscInt nRows = 0;
     for (uint32_t v = 0; v < nnodes; v++) {
+        parent[v] = v;
         if (nodeType[v] != WALL) continue;
         rows[nRows++] = 3 * (PetscInt) v;
         rows[nRows++] = 3 * (PetscInt) v + 1;
     }
-    int freeBoundary = (nBndEdges == 0);
-    for (uint32_t i = 0; i < 2 * nBndEdges; i++)
-        if (nodeType[bndEdges[i]] != WALL) freeBoundary = 1;
-    if (!freeBoundary) rows[nRows++] = 3 * (PetscInt) elems[0] + 2;
+    for (uint32_t tri = 0; tri < nelems; ++tri) {
+        const uint32_t *vertices = elems + 3 * tri;
+        uint32_t root = componentRoot(parent, vertices[0]);
+        parent[componentRoot(parent, vertices[1])] = root;
+        parent[componentRoot(parent, vertices[2])] = root;
+    }
+    for (uint32_t index = 0; index < 2 * nBndEdges; ++index) {
+        uint32_t node = bndEdges[index];
+        if (nodeType[node] != WALL)
+            pressureFixed[componentRoot(parent, node)] = PETSC_TRUE;
+    }
+    if (nBndEdges) {
+        for (uint32_t tri = 0; tri < nelems; ++tri) {
+            uint32_t node = elems[3 * tri];
+            uint32_t root = componentRoot(parent, node);
+            if (!pressureFixed[root]) {
+                rows[nRows++] = 3 * (PetscInt) node + 2;
+                pressureFixed[root] = PETSC_TRUE;
+            }
+        }
+    }
+    TRY(PetscFree(parent));
+    TRY(PetscFree(pressureFixed));
 
     TRY(VecSet(x, 0.0));                        // the imposed values
     err = MatZeroRows(A, nRows, rows, 1.0, x, b);
-    free(rows);
+    TRY(PetscFree(rows));
     TRY(err);
 
     status->assemble_time = (double) (clock() - start) / CLOCKS_PER_SEC;

@@ -5,6 +5,7 @@
 #include "predicates.h"
 #include "student_delaunay.h"
 #include "student_refinement.h"
+#include "He_st.h"
 
 int mesh_allocate_triangles(mesh_st* mesh, uint32_t min_nelems){
     if (mesh->elems == NULL){
@@ -231,8 +232,6 @@ uint32_t split_segment(mesh_st* mesh, uint32_t v0, uint32_t v1, cavity_st* cavit
         return VERTEX_INFINITY;
     }
 
-    initialize_naive_size_field(mesh); // Initialize the size field for the new point
-
     return new_point_index;
 }
 
@@ -245,6 +244,49 @@ void print_triangles(mesh_st* mesh) {
                mesh->elems[3 * i + 2]);
     }
 }
+
+
+double find_closest_nodes(mesh_st* mesh){
+    double min_dist2 = INFINITY;
+    uint32_t closest_a = UINT32_MAX;
+    uint32_t closest_b = UINT32_MAX;
+
+    for (uint32_t he = 0; he < 3 * mesh->nelems; ++he) {
+        int twin = mesh->twin[he];
+        if (twin >= 0 && (uint32_t)twin < he) continue;  // Arête déjà visitée
+
+        uint32_t a = mesh->elems[he];
+        uint32_t b = mesh->elems[get_he_next(he)];
+        double dx = mesh->nodes[2*a]     - mesh->nodes[2*b];
+        double dy = mesh->nodes[2*a + 1] - mesh->nodes[2*b + 1];
+        double dist2 = dx*dx + dy*dy;
+
+        if (dist2 < min_dist2) {
+            min_dist2 = dist2;
+            closest_a = a;
+            closest_b = b;
+        }
+    }
+
+    if (closest_a != UINT32_MAX) {
+        return closest_a; // Return the index of the closest node
+    }
+    return UINT32_MAX;
+}
+
+int remove_node(mesh_st* mesh, double node_index){
+    // Retrieve the three triangles belonging to the node
+    for (uint32_t he = 0; he < 3 * mesh->nelems; ++he) {
+        if (mesh->elems[he] == node_index) {
+            uint32_t T = he / 3;
+            if (remove_triangle(mesh, T) < 0) {
+                return -1; // Error removing triangle
+            }
+        }
+    }
+    return 1; // Node removed successfully
+}
+
 
 // Renvoie 1 si tous les triangles passent le test du cercle vide, 0 sinon.
 // FONCTION FULL CHATGPT !!

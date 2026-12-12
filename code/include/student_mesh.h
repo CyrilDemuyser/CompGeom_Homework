@@ -26,6 +26,11 @@ int allocate_cavity(cavity_st* cavity, uint32_t min_nelems);
 
 uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0);
 
+
 uint32_t split_segment(mesh_st* mesh, uint32_t v0, uint32_t v1, cavity_st* cavity, uint32_t T0);
+
+double find_closest_nodes(mesh_st* mesh);
+
+int remove_node(mesh_st* mesh, double node_index);
 
 #endif /* STUDENT_MESH_H */

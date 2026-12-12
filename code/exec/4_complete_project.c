@@ -4,12 +4,21 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <string.h>
+#include <errno.h>
+#include <float.h>
+#include <time.h>
+#ifdef _WIN32
+#include <direct.h>
+#else
+#include <sys/stat.h>
+#endif
 #include "project_solver.h"
 #include "student_triangulation.h"
 #include "project_display.h"
 #include "student_alpha.h"
 #include "student_spatial_search.h"
 #include "student_pfem.h"
+#include "student_refinement.h"
 
 /* This is a very simple skeleton for your final project. 
  *
@@ -22,66 +31,184 @@ void print_usage(void) {
             "\t -T  FLOAT  The total time (higher = more winding)\n"
             "\t -dt FLOAT  The time steps\n"
             "\t -f  FLOAT  The maximum frames per second\n"
+            "\t --export PREFIX  File prefix under postpro/<run>/ (default: simulation)\n"
+            "\t --save-every N   Save the first step and every N steps thereafter (default: 100)\n"
+            "\t --save-dt SEC    Alternatively, save when simulated time crosses multiples of SEC\n"
             "\t --initial-mesh      STRING  A file containing a mesh\n"
             "\t --initial-boundary  STRING  A file containing the solid boundaries\n"
     );
 }
 
 
+static int read_index(FILE *file, uint32_t *value) {
+    char token[32], *end;
+    if (fscanf(file, "%31s", token) != 1 || token[0] == '-') return 0;
+    errno = 0;
+    unsigned long long parsed = strtoull(token, &end, 10);
+    if (errno || *end || parsed > UINT32_MAX) return 0;
+    *value = (uint32_t)parsed;
+    return 1;
+}
+
+static int read_geometry(const char *fname, uint32_t arity, uint32_t *count,
+                         uint32_t *elements, double **nodes, uint32_t **indices) {
+    FILE *file = fopen(fname, "r");
+    if (!file) {
+        perror(fname);
+        return 0;
+    }
+    if (!read_index(file, count) || !read_index(file, elements) ||
+        *count < arity || *count > INT32_MAX / 6 || *elements > INT32_MAX / arity ||
+        (arity == 2 && !*elements)) goto invalid;
+
+    *nodes = malloc(2 * (size_t)*count * sizeof **nodes);
+    *indices = *elements ? malloc((size_t)arity * *elements * sizeof **indices) : NULL;
+    if (!*nodes || (*elements && !*indices)) goto invalid;
+    for (size_t coord = 0; coord < 2 * (size_t)*count; ++coord) {
+        if (fscanf(file, "%lf", &(*nodes)[coord]) != 1 || !isfinite((*nodes)[coord]))
+            goto invalid;
+    }
+    for (uint32_t element = 0; element < *elements; ++element) {
+        uint32_t *vertices = *indices + arity * element;
+        for (uint32_t local = 0; local < arity; ++local) {
+            if (!read_index(file, &vertices[local]) || vertices[local] >= *count)
+                goto invalid;
+        }
+        const double *first = *nodes + 2 * vertices[0];
+        const double *second = *nodes + 2 * vertices[1];
+        if (first[0] == second[0] && first[1] == second[1]) goto invalid;
+        if (arity == 3) {
+            const double *third = *nodes + 2 * vertices[2];
+            if ((second[0]-first[0]) * (third[1]-first[1]) ==
+                (second[1]-first[1]) * (third[0]-first[0])) goto invalid;
+        }
+    }
+    char extra;
+    if (fscanf(file, " %c", &extra) == 1 || ferror(file)) goto invalid;
+    fclose(file);
+    return 1;
+
+invalid:
+    fprintf(stderr, "Cannot load geometry from %s (expected XY coordinates and zero-based indices).\n", fname);
+    fclose(file);
+    free(*nodes);
+    free(*indices);
+    return 0;
+}
+
 mesh_st read_mesh_from_file(char const* fname) {
-    // Read an initial mesh if you want.
-    // This will allow you to generate a bunch of initial meshes and not recompile 
-    // every time you want to change.
-    //
-    // Example of simple format: 
-    //
-    // number_of_nodes number_of_elems 
-    // number_of_nodes lines each with the x y coordinates of a node
-    // number_of_elems lines each with the a b c indices of the elements
-    //
-    // E.g: 
-    // 3 1
-    // 0 0
-    // 1 0
-    // 1 1
-    // 0 1 2
-    return (mesh_st) {0};
+    mesh_st mesh = {0};
+    if (!read_geometry(fname, 3, &mesh.nnodes, &mesh.nelems, &mesh.nodes, &mesh.elems))
+        return (mesh_st){0};
+    mesh.nodes_capacity = mesh.nnodes;
+    return mesh;
 }
 
 boundary_st read_boundary_from_file(char const* fname) {
-    // Read a solid boundary if you want.
-    // This will allow you to generate a bunch of solid boundaries and not recompile 
-    // every time you want to change.
-    //
-    // Example of simple format: 
-    //
-    // number_of_nodes number_of_edges 
-    // number_of_nodes lines each with the x y coordinates of a node
-    // number_of_edges lines each with the a b indices of the elements
-    //
-    // E.g: 
-    // 2 1
-    // 0 0
-    // 1 0
-    // 0 1
-    return (boundary_st) {0};
+    boundary_st boundary = {0};
+    if (!read_geometry(fname, 2, &boundary.nnodes, &boundary.nedges,
+                       &boundary.nodes, &boundary.edges))
+        return (boundary_st){0};
+    return boundary;
+}
+
+static int create_directory(const char *path) {
+#ifdef _WIN32
+    return _mkdir(path);
+#else
+    return mkdir(path, 0777);
+#endif
+}
+
+static int prepare_export(const char *prefix, char *output, size_t capacity) {
+    const char *name = prefix;
+    for (const char *cursor = prefix; *cursor; ++cursor) {
+        if (*cursor == '/' || *cursor == '\\') name = cursor + 1;
+    }
+    if (!*name) return 0;
+
+    char root[1024];
+    int length = snprintf(root, sizeof root, "%.*spostpro", (int)(name - prefix), prefix);
+    if (length < 0 || (size_t)length >= sizeof root) return 0;
+    if (create_directory(root) != 0 && errno != EEXIST) {
+        perror(root);
+        return 0;
+    }
+
+    time_t now = time(NULL);
+    struct tm *local = localtime(&now);
+    char timestamp[32];
+    if (!local || !strftime(timestamp, sizeof timestamp, "%Y-%m-%d_%H-%M-%S", local))
+        return 0;
+
+    char directory[1024];
+    for (unsigned run = 1; run <= 9999; ++run) {
+        length = snprintf(directory, sizeof directory, "%s/%s_%02u", root, timestamp, run);
+        if (length < 0 || (size_t)length >= sizeof directory) return 0;
+        length = snprintf(output, capacity, "%s/%s", directory, name);
+        if (length < 0 || (size_t)length >= capacity) return 0;
+        if (create_directory(directory) == 0) {
+            printf("VTK output: %s\n", directory);
+            return 1;
+        }
+        if (errno != EEXIST) {
+            perror(directory);
+            return 0;
+        }
+    }
+    return 0;
 }
 
 int main(int argc, char ** argv) {
 
-    double T = 100;  // The final time
-    double dt = 0.0001;  // A single time step
+    double T = 5;  // The final time
+    double dt = 0.01;  // A single time step
     double fps = 60.0; // Frame per second
-    double beta = 0.5;
+    double beta = 1.0;
                        
     char const* bnd_file = NULL;
     char const* mesh_file = NULL;
+    const char *export_prefix = "simulation";
+    unsigned long long step = 0;
+    unsigned long long save_every = 100;
+    double save_dt = 0.0;
+    int cadence_set = 0;
 
     int cur_arg = 1;
     while (cur_arg < argc) {
 
         // There is a value to read 
         if (cur_arg + 1 < argc) {
+            if (strcmp("--save-every", argv[cur_arg]) == 0 || strcmp("--save-dt", argv[cur_arg]) == 0) {
+                if (cadence_set) {
+                    fprintf(stderr, "Choose either --save-every or --save-dt once.\n");
+                    return EXIT_FAILURE;
+                }
+                const char *value = argv[cur_arg+1];
+                char *end;
+                errno = 0;
+                if (strcmp("--save-every", argv[cur_arg]) == 0) {
+                    save_every = strtoull(value, &end, 10);
+                    if (errno || *end || *value < '0' || *value > '9' || !save_every) {
+                        fprintf(stderr, "--save-every requires a positive integer.\n");
+                        return EXIT_FAILURE;
+                    }
+                } else {
+                    save_dt = strtod(value, &end);
+                    if (errno || *end || !isfinite(save_dt) || save_dt <= 0.0) {
+                        fprintf(stderr, "--save-dt requires a positive duration.\n");
+                        return EXIT_FAILURE;
+                    }
+                }
+                cadence_set = 1;
+                cur_arg += 2;
+                continue;
+            }
+            if (strcmp("--export", argv[cur_arg]) == 0) {
+                export_prefix = argv[cur_arg+1];
+                cur_arg += 2;
+                continue;
+            }
             if (strcmp("-T", argv[cur_arg]) == 0) {
                 T = strtod(argv[cur_arg+1], NULL);
                 cur_arg += 2;
@@ -115,6 +242,12 @@ int main(int argc, char ** argv) {
         return EXIT_FAILURE;
     }
 
+    char output_prefix[1024];
+    if (!prepare_export(export_prefix, output_prefix, sizeof output_prefix)) {
+        fprintf(stderr, "Cannot prepare VTK output for %s\n", export_prefix);
+        return EXIT_FAILURE;
+    }
+
     boundary_st solid_boundaries = {0};
     mesh_st mesh = {0};
 
@@ -128,6 +261,7 @@ int main(int argc, char ** argv) {
 
     if (bnd_file) {
         solid_boundaries = read_boundary_from_file(bnd_file);
+        if (!solid_boundaries.nodes) return EXIT_FAILURE;
     } else {
         // Default boundary is a rectangle without the top edge
         //      (-1, 1)                  (1, 1)
@@ -151,6 +285,16 @@ int main(int argc, char ** argv) {
 
     if (mesh_file) {
         mesh = read_mesh_from_file(mesh_file);
+        if (!mesh.nodes) {
+            free(solid_boundaries.nodes);
+            free(solid_boundaries.edges);
+            return EXIT_FAILURE;
+        }
+        printf("Loaded %u fluid nodes, %u triangles and %u solid edges.\n",
+               mesh.nnodes, mesh.nelems, solid_boundaries.nedges);
+        free(mesh.elems);
+        mesh.elems = NULL;
+        mesh.nelems = 0;
     } else {
         // Default mesh is a disk centered at (0, 0.5)
         uint32_t const default_n = 1000;
@@ -178,7 +322,16 @@ int main(int argc, char ** argv) {
     quadtree_set_edges(solid_qt, solid_boundaries.nodes, solid_boundaries.edges, solid_boundaries.nnodes, solid_boundaries.nedges);
     quadtree_build(solid_qt);
 
-    for (double t = 0.0; t <= T; t += props.dt) {
+    if (initialize_uniform_size_field(&mesh) < 0) {
+        return EXIT_FAILURE;
+    }
+
+    unsigned long long counter = 0;
+    double next_save = save_dt;
+
+    for (double t = 0.0; t < T;) {
+
+        
 
         // Compute the mesh
         mesh_triangulate(&mesh);
@@ -186,11 +339,38 @@ int main(int argc, char ** argv) {
         // Compute the alpha-shape 
         alpha_filter_local(&mesh, ALPHA_AVERAGE);
 
-        mesh_adapt(&mesh, NULL, &uvp, 3);
+        // Filter triangles crossing boundaries
+        filter_wall_crossing_triangles(&mesh, solid_qt);
 
         boundary_st fluid_boundaries = {0};
+
         if (!pfem_prepare_solver_mesh(&mesh, uvp, &fluid_boundaries)) {
             fprintf(stderr, "Cannot prepare the fluid mesh at t=%g (%u triangles).\n", t, mesh.nelems);
+            result = EXIT_FAILURE;
+            break;
+        }
+
+        // Build the quadtree of the fluid
+        quadtree_st *fluid_qt = quadtree_new(8, 32);
+        quadtree_set_edges(fluid_qt, fluid_boundaries.nodes, fluid_boundaries.edges, fluid_boundaries.nnodes, fluid_boundaries.nedges);
+        quadtree_build(fluid_qt);
+
+        int status_size = update_size_field(&mesh, &fluid_boundaries, fluid_qt);
+
+        quadtree_destroy(fluid_qt);
+        free(fluid_qt);
+        free(fluid_boundaries.edges);
+
+        if (status_size < 0) {
+            result = EXIT_FAILURE;
+            break;
+        }
+
+        mesh_adapt(&mesh, NULL, &uvp, 3);
+
+        fluid_boundaries = (boundary_st){0};
+
+        if (!pfem_prepare_solver_mesh(&mesh, uvp, &fluid_boundaries)) {
             result = EXIT_FAILURE;
             break;
         }
@@ -210,7 +390,33 @@ int main(int argc, char ** argv) {
         classify_nodes(node_type, &fluid_boundaries, solid_qt);
 
         // Choose dt using the mesh size and velocity
-        //props.dt = compute_dt(&mesh, uvp, beta, dt);
+        //
+        props.dt = compute_dt(&mesh, uvp, beta, dt);
+
+        if (props.dt < 1e-6) {
+            double closest_node = find_closest_nodes(&mesh);
+            free(node_type);
+            free(fluid_boundaries.edges);
+            uint32_t previous_nodes = mesh.nnodes;
+            if (remove_node(&mesh, closest_node) < 0) {
+                result = EXIT_FAILURE;
+                break;
+            }
+            fluid_boundaries = (boundary_st){0};
+
+            if (!pfem_prepare_solver_mesh(&mesh, uvp, &fluid_boundaries)) {
+                result = EXIT_FAILURE;
+                break;
+            }
+            fprintf(stderr, "Time step too small at t=%g (%g).\n", t, props.dt);
+            free(fluid_boundaries.edges);
+            if (mesh.nnodes >= previous_nodes) {
+                result = EXIT_FAILURE;
+                break;
+            }
+            continue;
+        }
+        props.dt = fmin(props.dt, T - t);
         
         solver_status_st status = solve_navier_stokes(solver, mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, node_type, fluid_boundaries.edges, fluid_boundaries.nedges, &props, uvp);
         if (!status.success){
@@ -226,9 +432,26 @@ int main(int argc, char ** argv) {
 
         // Advect the nodes
         advect_nodes(&mesh, &fluid_boundaries, node_type, solid_qt, uvp, props);
+        t += props.dt;
+
+        double time_limit = t + 8.0 * DBL_EPSILON * t;
+        int save_now = save_dt > 0.0 ? time_limit >= next_save : counter % save_every == 0;
+        if (save_now) {
+            char filename[sizeof output_prefix + 32];
+            snprintf(filename, sizeof filename, "%s_%06llu.vtk", output_prefix, ++step);
+            if (!pfem_save_step(filename, &mesh, uvp, node_type, t, props.dt)) {
+                fprintf(stderr, "Export failed at t=%g\n", t);
+                result = EXIT_FAILURE;
+            }
+            if (save_dt > 0.0) {
+                next_save = (floor(time_limit / save_dt) + 1.0) * save_dt;
+            }
+        }
+        counter++;
 
         free(node_type);
         free(fluid_boundaries.edges);
+        if (result != EXIT_SUCCESS) break;
 
         scene_add_nodes(mesh.nodes, mesh.nnodes);
         scene_add_mesh(mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, uvp, 3, 2);

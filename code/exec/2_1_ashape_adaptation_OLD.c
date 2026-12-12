@@ -120,11 +120,6 @@ int main(int argc, char** argv) {
     int show_initial_mesh = 0;
     int show_deleted_elems = 0;
     
-    if (argc <= 1) {
-        print_usage();
-        return EXIT_FAILURE;
-    }
-
     int cur_arg = 1;
     while (cur_arg < argc) {
 
@@ -186,11 +181,17 @@ int main(int argc, char** argv) {
 
     // Generation of the nodes: 
     //      Fibonacci disk of radius r centered at (0.5, 0.75)
-    double * nodes = malloc(2*n*sizeof(*nodes));
+    if (n < 3 || dt <= 0.0 || T <= 0.0 || fps <= 0.0) {
+        print_usage();
+        return EXIT_FAILURE;
+    }
+    const double radius = 0.15;
+    double * nodes = malloc(2 * (size_t)n * sizeof(*nodes));
+    if (!nodes) return EXIT_FAILURE;
     double const phi = (1.0 + sqrt(5.0))/2.0;
     for (uint32_t i = 0; i < n; ++i) {
         double const theta = i * 2.0 * M_PI * (1.0 - 1.0/phi);
-        double const r = 0.15 * sqrt((i + 0.5)/n);
+        double const r = radius * sqrt((i + 0.5)/n);
 
         nodes[2*i] = 0.5 + r * cos(theta);
         nodes[2*i+1] = 0.75 + r * sin(theta);
@@ -202,7 +203,16 @@ int main(int argc, char** argv) {
                     .nnodes = n, 
                     .nelems = 0};
 
-    uint8_t* to_delete = NULL;
+    // Estimate the particle spacing from the initial area per node.
+    const double spacing = radius * sqrt(M_PI / n);
+    mesh.size_field = malloc((size_t)n * sizeof *mesh.size_field);
+    if (!mesh.size_field) {
+        free(mesh.nodes);
+        return EXIT_FAILURE;
+    }
+    for (uint32_t i = 0; i < n; ++i) {
+        mesh.size_field[i] = spacing;
+    }
 
     struct timespec t0, t1;
     int display_continue = 1;
@@ -221,17 +231,8 @@ int main(int argc, char** argv) {
         }
 
         // ====================== Compute the alpha-shape =====================
-        // Choose which elements are deleted (keep all by default)
-        /*
-        uint8_t* to_delete_realloc = realloc(to_delete, sizeof(*to_delete)*mesh.nelems);
-        to_delete = to_delete_realloc;
-        memset(to_delete, 0, sizeof(*to_delete)*mesh.nelems);
-        
-        mesh_delete_elements(&mesh, to_delete);
-        */
-
-        //alpha_filter(&mesh, 0.05);
-        alpha_filter_local(&mesh, ALPHA_AVERAGE);
+        // Keep triangles between one and two spacings for refinement.
+        alpha_filter(&mesh, 2.0 * spacing);
 
         if (show_deleted_elems) {
             scene_add_mesh(mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, NULL, 0, 0);
@@ -264,7 +265,6 @@ int main(int argc, char** argv) {
     }
     display_wait();
 
-    free(to_delete);
     free(mesh.nodes);
     free(mesh.elems);
     free(mesh.twin);

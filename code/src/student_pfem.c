@@ -15,6 +15,56 @@
 #include "He_st.h"
 #include <string.h>
 
+int pfem_save_step(const char *filename, const mesh_st *mesh, const double *uvp,
+                   const node_type_et *node_type, double time, double dt) {
+    if (!filename || !mesh || !mesh->nodes || !mesh->elems || !uvp || !node_type)
+        return 0;
+
+    FILE *file = fopen(filename, "wx");
+    if (!file) {
+        perror(filename);
+        return 0;
+    }
+
+    fprintf(file, "# vtk DataFile Version 3.0\nPFEM\nASCII\nDATASET UNSTRUCTURED_GRID\n");
+    fprintf(file, "FIELD FieldData 2\nTIME 1 1 double\n%.17g\nDT 1 1 double\n%.17g\n", time, dt);
+    fprintf(file, "POINTS %u double\n", mesh->nnodes);
+    for (size_t node = 0; node < mesh->nnodes; ++node)
+        fprintf(file, "%.17g %.17g 0\n", mesh->nodes[2*node], mesh->nodes[2*node+1]);
+
+    fprintf(file, "CELLS %u %zu\n", mesh->nelems, (size_t)4 * mesh->nelems);
+    for (size_t tri = 0; tri < mesh->nelems; ++tri) {
+        const uint32_t *vertices = mesh->elems + 3*tri;
+        fprintf(file, "3 %u %u %u\n", vertices[0], vertices[1], vertices[2]);
+    }
+    fprintf(file, "CELL_TYPES %u\n", mesh->nelems);
+    for (size_t tri = 0; tri < mesh->nelems; ++tri)
+        fputs("5\n", file);
+
+    fprintf(file, "POINT_DATA %u\nVECTORS velocity double\n", mesh->nnodes);
+    for (size_t node = 0; node < mesh->nnodes; ++node)
+        fprintf(file, "%.17g %.17g 0\n", uvp[3*node], uvp[3*node+1]);
+    fputs("SCALARS pressure double 1\nLOOKUP_TABLE default\n", file);
+    for (size_t node = 0; node < mesh->nnodes; ++node)
+        fprintf(file, "%.17g\n", uvp[3*node+2]);
+    fputs("SCALARS node_type int 1\nLOOKUP_TABLE default\n", file);
+    for (size_t node = 0; node < mesh->nnodes; ++node)
+        fprintf(file, "%d\n", (int)node_type[node]);
+    if (mesh->size_field) {
+        fputs("SCALARS size_field double 1\nLOOKUP_TABLE default\n", file);
+        for (size_t node = 0; node < mesh->nnodes; ++node)
+            fprintf(file, "%.17g\n", mesh->size_field[node]);
+    }
+
+    int failed = ferror(file);
+    if (fclose(file) != 0 || failed) {
+        fprintf(stderr, "Cannot finish writing %s\n", filename);
+        remove(filename);
+        return 0;
+    }
+    return 1;
+}
+
 double compute_dt(mesh_st *mesh, double* uvp, double beta, double dt_max){
     double U_max2 = 0.0;
 
@@ -54,7 +104,11 @@ double compute_dt(mesh_st *mesh, double* uvp, double beta, double dt_max){
         return dt_max;
     }
 
-    return fmin(dt_max, beta * smallest_alt / U_max);
+    double new_dt = fmin(dt_max, beta * smallest_alt / U_max);
+    //double current_CFL = U_max * new_dt / smallest_alt;
+    //printf("Current CFL : %f\n", current_CFL);
+
+    return new_dt;
 }
 
 int pfem_prepare_solver_mesh(mesh_st *mesh, double *uvp, boundary_st *boundary) {
@@ -164,4 +218,26 @@ int classify_nodes(node_type_et * node_type, boundary_st *fluid_boundary, quadtr
         }
     }
     return 1;
+}
+
+
+int filter_wall_crossing_triangles(mesh_st *mesh, quadtree_st *solid_qt){
+    const double eps = 1e-10;
+    int removed = 0;
+    // Need to iterate backwards because remove_triangles replaces with last triangle
+    for (int64_t i = (int64_t)mesh->nelems - 1; i >= 0; i--) {
+        uint32_t *vertices = &mesh->elems[3*i];
+        for (int j = 0; j < 3; j++) {
+            intersection_st intersection = quadtree_find_intersecting_edge(solid_qt, mesh->nodes,vertices[j], vertices[(j+1)%3]);
+            if (intersection.intersects && intersection.t > eps && intersection.t < 1.0 - eps){
+                if (remove_triangle(mesh, i) < 0){
+                    return -1;
+                }
+                removed++;
+                break;
+            }
+        }
+    }
+
+    return removed;
 }

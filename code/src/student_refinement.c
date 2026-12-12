@@ -4,12 +4,16 @@
 #include "He_st.h"
 #include "student_mesh.h"
 #include "student_delaunay.h"
+#include "student_spatial_search.h"
 
 // ======== NAIVE BASELINE =========
 
 // Initialize the target size field using the current experimental formula
 // First naive Chew refinement implementation
-int initialize_naive_size_field(mesh_st *mesh){
+// We will use this one before entering the time loop
+// Once we enter the time loop we have information on the field
+int initialize_uniform_size_field(mesh_st *mesh){
+    mesh_allocate_size_field(mesh, mesh->nnodes);
     double *sizes = mesh->size_field;
 
     if (sizes == NULL) {
@@ -17,23 +21,9 @@ int initialize_naive_size_field(mesh_st *mesh){
         return -1;
     }
 
-    /*
-    Info about current mesh : it's a "water droplet" that is going to be modified by a force field
-    → the target size depends on the distance from the assumed center of the water droplet
-    */
-
     mesh->size_field = sizes;
-    const double R = 0.15;
-    const double pi = acos(-1.0);
-    const double c = 2.0;
 
     for (uint32_t v = 0; v < mesh->nnodes; ++v) {
-        double x = mesh->nodes[2 * v];
-        double y = mesh->nodes[2 * v + 1];
-
-        double r = hypot(x - 0.5, y - 0.75); // the object is a disk centered around (0.5, 0.75)
-        double h = sqrt(2.0 * pi * R * r / mesh->nnodes);
-
         mesh->size_field[v] = 0.1;
     }
 
@@ -50,6 +40,29 @@ We then generalized the refinement using a Chew-inspired procedure that:
 - checks whether their circumcenters encroach protected boundary segments,
 - and inserts either Steiner points or boundary split points accordingly.
 */
+
+// ======== ULTRA SUPRA INSANE SIZE FIELD =========
+int update_size_field(mesh_st *mesh, boundary_st *boundary, quadtree_st *qt){
+    // We want smaller triangles at the boundary and larger triangles in the interior of the domain.
+    // We will use a simple heuristic based on the distance to the boundary edges.
+    // For each node, we will compute the distance to the nearest boundary edge and set the target size field accordingly.
+    // Parameters for the function
+    const double h_min = 0.02;
+    const double h_max = 0.032;
+    const double L = 0.1;
+    
+    for (int i = 0; i < mesh->nnodes ; i++){
+        double ix = mesh->nodes[2*i];
+        double iy = mesh->nodes[2*i+1];
+        neirest_edge_st nearest_edge = quadtree_find_closest_edge(qt, ix, iy);
+        if (!isfinite(nearest_edge.distance)) {
+            return -1;
+        }
+        double ratio = fmin(nearest_edge.distance / L, 1.0);
+        mesh->size_field[i] = h_min + (h_max - h_min) * ratio;
+    }
+    return 0;
+}
 
 // ======== GENERALIZED REFINEMENT PIPELINE =========
 
@@ -185,12 +198,20 @@ static int respects_min_spacing(const mesh_st *mesh, const double point[2], doub
 }
 uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields, uint32_t nfields, cavity_st *cavity){
     double rho = 2.0; // Aspect ratio threshold for bad triangles
-    double target_size = 0.1; // Target size for bad triangles
-    const double min_spacing = 0.1 * target_size;
     (void)boundary; // The current twins identify the boundary after every insertion.
     int inserted = 0;
     for (uint32_t T = 0 ; T < mesh->nelems; T++){
         // Is the triangle bad ?
+        uint32_t vertices[3];
+        get_vertices_triangle(mesh, T, vertices);
+
+        double target_size = (
+            mesh->size_field[vertices[0]] +
+            mesh->size_field[vertices[1]] +
+            mesh->size_field[vertices[2]]
+        ) / 3.0;
+
+        double min_spacing = target_size;
         if (!triangle_is_bad(mesh, T, rho, target_size)) {
             continue; // Triangle is good, move to the next one
         }
@@ -230,6 +251,7 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
             uint32_t midpoint = split_segment(mesh, v0, v1, cavity, he);
             if (midpoint == VERTEX_INFINITY) continue;
             //printf("Split boundary segment (%u, %u) at node %u.\n", v0, v1, midpoint);
+            interpolate_fields_splitting(&mesh->size_field, 1, v0, v1, midpoint);
             interpolate_fields_splitting(fields, nfields, v0, v1, midpoint);
         }
         else {
@@ -266,8 +288,8 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
                 mesh->nnodes -= 1; // Rollback insertion
                 continue;
             }
+            interpolate_fields_insertion(mesh, &mesh->size_field, 1, A, B, C, new_point_index, wa, wb, wc);
             interpolate_fields_insertion(mesh, fields, nfields, A, B, C, new_point_index, wa, wb, wc);
-            initialize_naive_size_field(mesh); // Initialize the size field for the new point
         }
         return 1; // We inserted a point, we can return now to avoid modifying the mesh while iterating over it
     }

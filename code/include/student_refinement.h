@@ -4,8 +4,13 @@
 
 #include "student_triangulation.h"
 #include "student_alpha.h"
+#include "student_spatial_search.h"
 
-int initialize_naive_size_field(mesh_st *mesh);
+int initialize_uniform_size_field(mesh_st *mesh);
+
+int update_size_field(mesh_st *mesh,
+                      boundary_st *boundary,
+                      quadtree_st *qt);
 
 static int triangle_is_bad(mesh_st *mesh, uint32_t T, double rho, double target_size);
 
