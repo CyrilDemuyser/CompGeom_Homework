@@ -9,7 +9,7 @@ set(EXEC_LIST
     2_4_ashape_Chew_adaptation
     3_1_distance_queries
     3_2_intersection_queries
-    4_complete_project
+    4_1_complete_project
 )
 
 foreach(EXEC ${EXEC_LIST})
