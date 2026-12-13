@@ -109,6 +109,7 @@ int bbox_intersect_edge(bbox_st const * bb, double const * node, uint32_t s, uin
 
     // Coins où le produit vectoriel avec la direction du segment
     // atteint son minimum et son maximum. I dont understand this, cross product shenanigans
+    // version compacte if/else
     double x_min_cross = dy >= 0 ? bb_max_x : bb_min_x;
     double y_min_cross = dx >= 0 ? bb_min_y : bb_max_y;
     double x_max_cross = dy >= 0 ? bb_min_x : bb_max_x;
