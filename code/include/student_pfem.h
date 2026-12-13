@@ -24,7 +24,7 @@ int classify_nodes(node_type_et *node_type, boundary_st *fluid_boundary,
 int advect_nodes(mesh_st *mesh, boundary_st *fluid_boundary, node_type_et *node_type,
                  quadtree_st *solid_qt, double *uvp, physical_props_st props);
 
-int filter_wall_crossing_triangles(mesh_st *mesh, quadtree_st *solid_qt);
+int filter_wall_crossing_triangles(mesh_st *mesh, boundary_st solid_boundary, quadtree_st *solid_qt);
 
 
 // Saving the results of the simulation in a VTK file

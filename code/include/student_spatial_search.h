@@ -10,6 +10,7 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include "student_triangulation.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -206,6 +207,16 @@ intersection_st quadtree_find_intersecting_edge(quadtree_st const* qt, double co
 
 /* Free the memory allocated by the quadtree. */
 void quadtree_destroy(quadtree_st* qtree);
+
+
+
+void quadtree_get_edges_in_bbox(const quadtree_st *qt, const qnode_st *q_node, bbox_st query_bbox, uint32_t *results, uint32_t *nresults, uint32_t *visited, uint32_t query_id);
+
+int bbox_overlap(bbox_st a, bbox_st  b);
+
+int segment_enters_triangle_interior(const double *start, const double *end, double *first, double *second, double *third);
+
+int point_inside_domain(double Px, double Py, boundary_st boundary);
 
 
 
