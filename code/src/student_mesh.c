@@ -139,8 +139,6 @@ int is_ghost_triangle(mesh_st* mesh, uint32_t elem_index) {
 }
 
 
-
-
 int remove_triangle(mesh_st* mesh, uint32_t T){
     // Set twin of connected to -1
     if (T >= mesh->nelems){

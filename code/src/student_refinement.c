@@ -251,7 +251,7 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
             uint32_t midpoint = split_segment(mesh, v0, v1, cavity, he);
             if (midpoint == VERTEX_INFINITY) continue;
             //printf("Split boundary segment (%u, %u) at node %u.\n", v0, v1, midpoint);
-            interpolate_fields_splitting(&mesh->size_field, 1, v0, v1, midpoint);
+            interpolate_fields_splitting(&mesh->size_field, 1, v0, v1, midpoint); 
             interpolate_fields_splitting(fields, nfields, v0, v1, midpoint);
         }
         else {
