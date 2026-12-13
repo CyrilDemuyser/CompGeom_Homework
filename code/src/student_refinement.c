@@ -332,11 +332,10 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
     //    return 0;
     //}
 
-    // Still need to implement pfields which I think is different from size_fields
     // As I understood it pfields is the data (speed, pressure) at each node
     // Because we are adding nodes we need to interpolate this data at the new nodes
 
-    const uint32_t max_added_nodes = 32;
+    const uint32_t max_added_nodes = 32; // arbitrary, to avoid infinite loops
     double *pfields = NULL;
 
     if (fields != NULL && *fields != NULL && nfields > 0) {
