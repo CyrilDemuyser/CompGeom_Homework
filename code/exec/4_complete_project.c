@@ -328,6 +328,7 @@ int main(int argc, char ** argv) {
 
     unsigned long long counter = 0;
     double next_save = save_dt;
+    int deleted_this_step = 0;
 
     for (double t = 0.0; t < T;) {
 
@@ -339,8 +340,7 @@ int main(int argc, char ** argv) {
         // Compute the alpha-shape 
         alpha_filter_local(&mesh, ALPHA_AVERAGE);
 
-        // Filter triangles crossing boundaries
-        filter_wall_crossing_triangles(&mesh, solid_qt);
+        
 
         boundary_st fluid_boundaries = {0};
 
@@ -368,6 +368,9 @@ int main(int argc, char ** argv) {
 
         mesh_adapt(&mesh, NULL, &uvp, 3);
 
+        // Filter triangles crossing boundaries
+        filter_wall_crossing_triangles(&mesh, solid_boundaries, solid_qt);
+
         fluid_boundaries = (boundary_st){0};
 
         if (!pfem_prepare_solver_mesh(&mesh, uvp, &fluid_boundaries)) {
@@ -393,30 +396,45 @@ int main(int argc, char ** argv) {
         //
         props.dt = compute_dt(&mesh, uvp, beta, dt);
 
-        if (props.dt < 1e-6) {
-            double closest_node = find_closest_nodes(&mesh);
+        if (props.dt < 1e-6 && !deleted_this_step) {
+            deleted_this_step = 1;
+            uint32_t closest_node = find_closest_nodes(&mesh);
             free(node_type);
             free(fluid_boundaries.edges);
             uint32_t previous_nodes = mesh.nnodes;
             if (remove_node(&mesh, closest_node) < 0) {
+                fprintf(stderr, "Cannot remove node %u at t=%g (dt=%g).\n", closest_node, t, props.dt);
                 result = EXIT_FAILURE;
                 break;
             }
             fluid_boundaries = (boundary_st){0};
 
             if (!pfem_prepare_solver_mesh(&mesh, uvp, &fluid_boundaries)) {
+                fprintf(stderr, "Cannot rebuild mesh after removing node %u at t=%g (%u triangles).\n",
+                        closest_node, t, mesh.nelems);
                 result = EXIT_FAILURE;
                 break;
             }
-            fprintf(stderr, "Time step too small at t=%g (%g).\n", t, props.dt);
             free(fluid_boundaries.edges);
             if (mesh.nnodes >= previous_nodes) {
+                fprintf(stderr, "Node removal failed at t=%g (dt=%g, node=%u, nodes=%u -> %u).\n",
+                        t, props.dt, closest_node, previous_nodes, mesh.nnodes);
                 result = EXIT_FAILURE;
                 break;
             }
+            fprintf(stderr, "Small dt=%g at t=%g. Removed node %u (%u -> %u nodes), retrying.\n",
+                    props.dt, t, closest_node, previous_nodes, mesh.nnodes);
             continue;
         }
+        // After one removal, use the recomputed CFL step even if it is small.
         props.dt = fmin(props.dt, T - t);
+        if (!isfinite(props.dt) || t + props.dt <= t) {
+            fprintf(stderr, "Cannot advance at step %llu (t=%g, dt=%g).\n", counter, t, props.dt);
+            free(node_type);
+            free(fluid_boundaries.edges);
+            result = EXIT_FAILURE;
+            break;
+        }
         
         solver_status_st status = solve_navier_stokes(solver, mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, node_type, fluid_boundaries.edges, fluid_boundaries.nedges, &props, uvp);
         if (!status.success){
@@ -433,18 +451,34 @@ int main(int argc, char ** argv) {
         // Advect the nodes
         advect_nodes(&mesh, &fluid_boundaries, node_type, solid_qt, uvp, props);
         t += props.dt;
+        deleted_this_step = 0;
 
-        double time_limit = t + 8.0 * DBL_EPSILON * t;
-        int save_now = save_dt > 0.0 ? time_limit >= next_save : counter % save_every == 0;
+
+        // Tiny tolerance so rounding error (e.g. 0.29999999999999993 vs 0.3) doesn't cause a save to be skipped.
+        double t_tolerant = t + 8.0 * DBL_EPSILON * t;
+        int save_now;
+        if (save_dt > 0.0) {
+            save_now = (t_tolerant >= next_save);      // time-based: every save_dt of sim time 
+        } else {
+            save_now = (counter % save_every == 0);    // step-based: every save_every iterations
+        }
         if (save_now) {
+            printf("Saving step %llu at t=%g (dt=%g)\n", step, t, props.dt);
+            /* Build filename like "<prefix>_000012.vtk" */
             char filename[sizeof output_prefix + 32];
-            snprintf(filename, sizeof filename, "%s_%06llu.vtk", output_prefix, ++step);
+            ++step;
+            snprintf(filename, sizeof filename, "%s_%06llu.vtk", output_prefix, step);
+
+            /* Write the snapshot; report failure but keep running */
             if (!pfem_save_step(filename, &mesh, uvp, node_type, t, props.dt)) {
                 fprintf(stderr, "Export failed at t=%g\n", t);
                 result = EXIT_FAILURE;
             }
+
+            /* Schedule the next time-based save at the next multiple of save_dt */
             if (save_dt > 0.0) {
-                next_save = (floor(time_limit / save_dt) + 1.0) * save_dt;
+                double multiples_passed = floor(t_tolerant / save_dt);
+                next_save = (multiples_passed + 1.0) * save_dt;
             }
         }
         counter++;

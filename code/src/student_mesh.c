@@ -246,10 +246,9 @@ void print_triangles(mesh_st* mesh) {
 }
 
 
-double find_closest_nodes(mesh_st* mesh){
+uint32_t find_closest_nodes(mesh_st* mesh){
     double min_dist2 = INFINITY;
     uint32_t closest_a = UINT32_MAX;
-    uint32_t closest_b = UINT32_MAX;
 
     for (uint32_t he = 0; he < 3 * mesh->nelems; ++he) {
         int twin = mesh->twin[he];
@@ -264,29 +263,40 @@ double find_closest_nodes(mesh_st* mesh){
         if (dist2 < min_dist2) {
             min_dist2 = dist2;
             closest_a = a;
-            closest_b = b;
         }
     }
 
-    if (closest_a != UINT32_MAX) {
-        return closest_a; // Return the index of the closest node
-    }
-    return UINT32_MAX;
+    return closest_a;
 }
 
-int remove_node(mesh_st* mesh, double node_index){
-    // Retrieve the three triangles belonging to the node
-    for (uint32_t he = 0; he < 3 * mesh->nelems; ++he) {
-        if (mesh->elems[he] == node_index) {
-            uint32_t T = he / 3;
-            if (remove_triangle(mesh, T) < 0) {
-                return -1; // Error removing triangle
-            }
+int remove_node(mesh_st* mesh, uint32_t node_index){
+    if (node_index >= mesh->nnodes) return -1;
+    // remove_triangle moves the last triangle into the vacated slot.
+    // Walk backwards so the replacement has already been checked.
+    for (uint32_t t = mesh->nelems; t > 0; --t) {
+        const uint32_t *v = &mesh->elems[3 * (t - 1)];
+        if (v[0] == node_index || v[1] == node_index || v[2] == node_index) {
+            if (remove_triangle(mesh, t - 1) < 0) return -1;
         }
     }
-    return 1; // Node removed successfully
+    // pfem_prepare_solver_mesh compacts the unused nodes and their fields.
+    return 1;
 }
 
+
+void triangle_centroid(mesh_st const *mesh, uint32_t t, double *center){
+    uint32_t a = mesh->elems[3*t];
+    uint32_t b = mesh->elems[3*t+1];
+    uint32_t c = mesh->elems[3*t+2];
+
+    center[0] = (mesh->nodes[2*a] +
+                 mesh->nodes[2*b] +
+                 mesh->nodes[2*c]) / 3.0;
+
+    center[1] = (mesh->nodes[2*a+1] +
+                 mesh->nodes[2*b+1] +
+                 mesh->nodes[2*c+1]) / 3.0;
+}
 
 // Renvoie 1 si tous les triangles passent le test du cercle vide, 0 sinon.
 // FONCTION FULL CHATGPT !!

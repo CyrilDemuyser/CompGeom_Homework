@@ -14,6 +14,7 @@
 #include "student_spatial_search.h"
 #include "He_st.h"
 #include <string.h>
+#include "student_mesh.h"
 
 int pfem_save_step(const char *filename, const mesh_st *mesh, const double *uvp,
                    const node_type_et *node_type, double time, double dt) {
@@ -221,23 +222,85 @@ int classify_nodes(node_type_et * node_type, boundary_st *fluid_boundary, quadtr
 }
 
 
-int filter_wall_crossing_triangles(mesh_st *mesh, quadtree_st *solid_qt){
-    const double eps = 1e-10;
+// For geometries where the fluid is on both sides of the solid boundary
+// We don't want to triangulate across the solid !
+// So we'll remove at each step any triangle that crosses the boundary
+// Easy case : the two nodes are NOT on the wall, you just check if there is an intersection
+// But what if they're both on the wall ? You can't check for an intersection because there are none
+//
+//  |       |
+//  .-------.
+//  |       |
+//  |       |
+
+int filter_wall_crossing_triangles(mesh_st *mesh, boundary_st solid_boundary, quadtree_st *solid_qt){
+    if (!solid_qt->nedges) return 0;
     int removed = 0;
+
+    uint32_t *candidates = malloc(solid_qt->nedges * sizeof(*candidates));
+    uint32_t *visited = calloc(solid_qt->nedges, sizeof(*visited));
+
+    if (!candidates || !visited) {
+        free(candidates);
+        free(visited);
+        return -1;
+    }
+
     // Need to iterate backwards because remove_triangles replaces with last triangle
     for (int64_t i = (int64_t)mesh->nelems - 1; i >= 0; i--) {
+
         uint32_t *vertices = &mesh->elems[3*i];
+        uint32_t A = vertices[0];
+        uint32_t B = vertices[1];
+        uint32_t C = vertices[2];
+
+        bbox_st current_bbox = bbox_empty();
+
         for (int j = 0; j < 3; j++) {
-            intersection_st intersection = quadtree_find_intersecting_edge(solid_qt, mesh->nodes,vertices[j], vertices[(j+1)%3]);
-            if (intersection.intersects && intersection.t > eps && intersection.t < 1.0 - eps){
-                if (remove_triangle(mesh, i) < 0){
-                    return -1;
-                }
-                removed++;
+            bbox_add_edge(&current_bbox, mesh->nodes, vertices[j], vertices[(j+1)%3]);
+        }
+
+        uint32_t ncandidates = 0;
+
+        quadtree_get_edges_in_bbox(solid_qt, &solid_qt->qnodes[0], current_bbox,
+                                   candidates, &ncandidates, visited, (uint32_t)i + 1);
+
+        int invalid = 0;
+
+        for (uint32_t j = 0; j < ncandidates; j++){
+            uint32_t edge_id = candidates[j];
+            uint32_t P = solid_qt->edges[2*edge_id];
+            uint32_t Q = solid_qt->edges[2*edge_id+1];
+
+            if (segment_enters_triangle_interior(&solid_qt->nodes[2*P], &solid_qt->nodes[2*Q],
+                                                 &mesh->nodes[2*A], &mesh->nodes[2*B], &mesh->nodes[2*C])){
+                invalid = 1;
                 break;
             }
+
+        }
+
+        double center[2];
+        triangle_centroid(mesh, i, center);
+
+        if (!point_inside_domain(center[0], center[1], solid_boundary)){
+            remove_triangle(mesh, i);
+            continue;
+        }
+
+        if (invalid){
+            if (remove_triangle(mesh, (uint32_t)i) < 0) {
+                removed = -1;
+                break;
+            }
+            removed++;
         }
     }
+    free(visited);
+    free(candidates);
 
     return removed;
 }
+
+
+

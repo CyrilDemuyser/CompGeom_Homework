@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "predicates.h"
+#include "student_triangulation.h"
 
 /* Function documentation is in student_spatial_search.h
  *
@@ -560,4 +561,98 @@ intersection_st quadtree_find_intersecting_edge(quadtree_st const* qt, double co
     }
 
     return best;
+}
+
+int bbox_overlap(bbox_st a, bbox_st  b) {
+    return a.min[0] <= b.max[0] &&
+           a.max[0] >= b.min[0] &&
+           a.min[1] <= b.max[1] &&
+           a.max[1] >= b.min[1];
+}
+
+
+void quadtree_get_edges_in_bbox(const quadtree_st *qt, const qnode_st *q_node, bbox_st query_bbox,
+                                uint32_t *results, uint32_t *nresults, uint32_t *visited, uint32_t query_id){
+
+    if (!bbox_overlap(q_node->bbox, query_bbox)){
+        return;
+    }
+
+    if (qnode_is_leaf(q_node)){
+        for (int i = 0; i < q_node->nobjects; i++){
+            uint32_t edge_id = q_node->objects[i];
+
+            // Skip edge already tested
+            if (visited[edge_id] == query_id){
+                continue;
+            }
+
+            visited[edge_id] = query_id;
+
+            uint32_t a = qt->edges[2*edge_id];
+            uint32_t b = qt->edges[2*edge_id+1];
+
+            if (bbox_intersect_edge(&query_bbox, qt->nodes, a, b)){
+                results[*nresults] = edge_id;
+                (*nresults)++;
+            }
+
+        }
+
+        return;
+    }
+
+    for (int i = 0; i < 4; i++){
+        uint32_t child_id = q_node->children[i];
+        if (child_id != UINT32_MAX){
+            quadtree_get_edges_in_bbox(qt, &qt->qnodes[child_id], query_bbox, results, nresults, visited, query_id);
+        }
+    }
+}
+
+int segment_enters_triangle_interior(const double *start, const double *end,
+                                     double *first, double *second, double *third){
+    double start_xy[2] = {start[0], start[1]};
+    double end_xy[2] = {end[0], end[1]};
+    double wall_length = hypot(end[0] - start[0], end[1] - start[1]);
+    double tolerance = 1e-14 * wall_length;
+    double first_side = orient2d(start_xy, end_xy, first);
+    double second_side = orient2d(start_xy, end_xy, second);
+    double third_side = orient2d(start_xy, end_xy, third);
+    if (fmin(first_side, fmin(second_side, third_side)) >= -tolerance ||
+        fmax(first_side, fmax(second_side, third_side)) <= tolerance)
+        return 0;
+
+    double *vertices[3] = {first, second, third};
+    for (int edge = 0; edge < 3; ++edge) {
+        double *origin = vertices[edge];
+        double *target = vertices[(edge + 1) % 3];
+        if (orient2d(origin, target, start_xy) <= 0 &&
+            orient2d(origin, target, end_xy) <= 0)
+            return 0;
+    }
+    return 1;
+}
+
+int point_inside_domain(double Px, double Py, boundary_st boundary){
+    int intersections = 0;
+    for (int i = 0; i < boundary.nedges; i++){
+        uint32_t a = boundary.edges[2*i];
+        uint32_t b = boundary.edges[2*i+1];
+
+        double ax = boundary.nodes[2*a]; double ay = boundary.nodes[2*a+1];
+        double bx = boundary.nodes[2*b]; double by = boundary.nodes[2*b+1];
+        int a_over_P = ay > Py;
+        int b_over_P = by > Py;
+        // Is P between A and B horizontally ?
+        if (a_over_P != b_over_P){
+            double t = (Py - ay) / (by - ay);
+            double x_intersection = ax + t * (bx - ax);
+            if (x_intersection > Px){
+                intersections++;
+            }
+        }
+
+    }
+    return intersections % 2 == 1;
 }
