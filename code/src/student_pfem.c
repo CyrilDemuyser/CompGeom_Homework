@@ -13,8 +13,15 @@
 #include "He_st.h"
 #include <string.h>
 
-int pfem_save_step(const char *filename, const mesh_st *mesh, const double *uvp,
-                   const node_type_et *node_type, double time, double dt) {
+
+// Save in VTK format the current state of the simulation
+int pfem_save_step(
+    const char *filename, 
+    const mesh_st *mesh, 
+    const double *uvp,
+    const node_type_et *node_type, 
+    double time, double dt) 
+    {
     if (!filename || !mesh || !mesh->nodes || !mesh->elems || !uvp || !node_type)
         return 0;
 
@@ -265,9 +272,17 @@ int classify_nodes(node_type_et * node_type, boundary_st *fluid_boundary, quadtr
 
 
 int filter_wall_crossing_triangles(mesh_st *mesh, quadtree_st *solid_qt){
-    const double eps = 1e-10;
+    /*
+    The Delaunay triangulation and alpha-shape filtering operate on the fluid nodes. 
+    They do not automatically know that certain regions of the domain are occupied by solid walls.
+    Consequently, a triangle might be generated that crosses a wall, 
+    even though its vertices are individually located in acceptable positions.
+
+    → this function prevents those triangles from being included in the mesh by removing them.
+    */
+    const double eps = 1e-10; // small tolerance to avoid numerical issues when checking for intersections
     int removed = 0;
-    // Need to iterate backwards because remove_triangles replaces with last triangle
+    // Need to iterate backwards because remove_triangles replaces with LAST triangle
     for (int64_t i = (int64_t)mesh->nelems - 1; i >= 0; i--) {
         uint32_t *vertices = &mesh->elems[3*i];
         for (int j = 0; j < 3; j++) {
