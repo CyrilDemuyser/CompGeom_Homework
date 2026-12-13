@@ -11,7 +11,9 @@ extern "C" {
 
 // Preparing and managing simulation data
 double compute_dt(mesh_st *mesh, double* uvp, double beta, double dt_max);
-
+    // u = velocity x ; v = velocity y ; p = pressure
+    // velocity magnitude is sqrt(u^2 + v^2)
+    // uvp is a 3*nnodes array, with u,v,p for each node
 int pfem_prepare_solver_mesh(mesh_st *mesh, double *uvp, boundary_st *boundary);
 
 
