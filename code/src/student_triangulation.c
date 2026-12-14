@@ -95,7 +95,7 @@ void mesh_triangulate(mesh_st * mesh) {
     sort_points_by_hilbert(points_order, mesh->nnodes, hilbert_keys);
     //printf("Sorted points by Hilbert order.\n");
     uint32_t T0 = 0; // Start with the first triangle (the initial triangle)
-
+    
 
     for (uint32_t i = 0; i < mesh->nnodes; i++) {
         //printf("Processing point %u (Hilbert order %u).\n", points_order[i], i);
@@ -104,7 +104,7 @@ void mesh_triangulate(mesh_st * mesh) {
         if (p == initial_vertices[0] || p == initial_vertices[1] || p == initial_vertices[2]) {
             continue; // Skip the initial triangle vertices
         }
-        T0 = insert_point(mesh, p, &cavity, T0);
+        T0 = insert_point(mesh, p, &cavity, T0, NULL); // Pass NULL for stats since we are not tracking them here
         if (T0 == VERTEX_INFINITY) {
             mesh->nelems = 0;
             free(cavity.elems);
@@ -153,6 +153,11 @@ void mesh_triangulate_benchmark(
     walking_stats_t* stats // to evaluate the walking cost of the stochastic visibility walk
 ){
 // MOSTLY COPIED FROM mesh_triangulate() WITH THE ADDITION OF WALKING STATS
+
+    if (stats != NULL) {
+        *stats = (walking_stats_t){0};
+    } // before the insertion loop, reset the statistics
+
 
     // init the predicate
     exactinit();
@@ -221,12 +226,10 @@ void mesh_triangulate_benchmark(
         sort_points_by_hilbert(points_order, mesh->nnodes, hilbert_keys);
     }
 
-    if (stats != NULL) {
-        *stats = (walking_stats_t){0};
-    } // before the insertion loop, reset the statistics
+    
+    int success = 1;
 
     uint32_t T0 = 0; // Start with the first triangle (the initial triangle)
-
 
     for (uint32_t i = 0; i < mesh->nnodes; i++) {
         //printf("Processing point %u (Hilbert order %u).\n", points_order[i], i);
@@ -236,7 +239,8 @@ void mesh_triangulate_benchmark(
             continue; // Skip the initial triangle vertices
         }
         T0 = insert_point(mesh, p, &cavity, T0, stats); // Pass stats to insert_point for walking statistics
-        if (T0 == VERTEX_INFINITY || T0 == WALK_FAILED) {
+        if (T0 == VERTEX_INFINITY) {
+            success = 0;
             mesh->nelems = 0;
             free(cavity.elems);
             free(cavity.is_in_cavity);
@@ -245,6 +249,9 @@ void mesh_triangulate_benchmark(
             free(points_order);
             free(hilbert_keys);
             return;
+        }
+        if (success) {
+            printf("Triangulation completed successfully.\n");
         }
     }
 
@@ -275,6 +282,7 @@ void mesh_triangulate_benchmark(
 
         printf("Walking statistics:\n");
         printf("  Number of walks: %u\n", stats->n_walks);
+        printf("  Failed walks: %u\n", stats->failed_walks);
         printf("  Average triangles visited: %.2f\n", average_steps);
         printf("  Maximum triangles visited: %llu\n", stats->max_steps);
     }
@@ -286,7 +294,7 @@ void mesh_triangulate_benchmark(
     free(cavity.rim_twin_he);
     free(points_order);
     free(hilbert_keys);
-};
+}
 
 uint32_t mesh_delete_elements(mesh_st* mesh, uint8_t const * to_delete){
     for (int64_t T = (int64_t)mesh->nelems - 1; T >= 0; --T) { // iterate backwards because remove_triangle() replaces a deleted triangle with the LAST triangle
