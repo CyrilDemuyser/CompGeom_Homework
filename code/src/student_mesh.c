@@ -178,12 +178,12 @@ int remove_triangle(mesh_st* mesh, uint32_t T){
     return 0;
 }
 
-static uint32_t insert_point_in_triangle(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0, int split_he){
+static uint32_t insert_point_in_triangle(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0, int split_he, walking_stats_t* stats){
     if (p >= mesh->nnodes) return VERTEX_INFINITY;
     if (T0 >= mesh->nelems || mesh->nelems > cavity->elems_capacity)
         return VERTEX_INFINITY;
-    uint32_t T_current = split_he >= 0 ? T0 : stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0);
-    if (T_current == WALK_FAILED || T_current == VERTEX_INFINITY) {
+    uint32_t T_current = split_he >= 0 ? T0 : stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0, stats);
+    if (T_current == VERTEX_INFINITY) {
             return T_current; // Return immediately if the walk failed or if the point is outside the mesh
         }
     uint32_t cavity_count = grow_cavity_BFS(mesh, &mesh->nodes[2 * p], T_current, cavity);
@@ -198,8 +198,8 @@ static uint32_t insert_point_in_triangle(mesh_st* mesh, uint32_t p, cavity_st* c
 
 
 
-uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0){
-    return insert_point_in_triangle(mesh, p, cavity, T0, -1);
+uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0, walking_stats_t* stats){
+    return insert_point_in_triangle(mesh, p, cavity, T0, -1, stats);
 }
 
 uint32_t split_segment(mesh_st* mesh, uint32_t v0, uint32_t v1, cavity_st* cavity, uint32_t he) {

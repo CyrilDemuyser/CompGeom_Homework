@@ -105,7 +105,7 @@ void mesh_triangulate(mesh_st * mesh) {
             continue; // Skip the initial triangle vertices
         }
         T0 = insert_point(mesh, p, &cavity, T0);
-        if (T0 == VERTEX_INFINITY || T0 == WALK_FAILED) {
+        if (T0 == VERTEX_INFINITY) {
             mesh->nelems = 0;
             free(cavity.elems);
             free(cavity.is_in_cavity);
@@ -191,16 +191,24 @@ void mesh_triangulate_benchmark(
     - If order == INSERTION_HILBERT, we compute the Hilbert keys and sort the points accordingly.
     - If order == INSERTION_UNSORTED, we simply use the original order of points in mesh->nodes.
     */
-    uint32_t* points_order = (uint32_t*)malloc(sizeof(uint32_t) * mesh->nnodes);
-    uint64_t* hilbert_keys = (uint64_t*)malloc(sizeof(uint64_t) * mesh->nnodes);
-    
-    if (!points_order || !hilbert_keys) {
+    uint32_t* points_order = malloc(sizeof(uint32_t) * mesh->nnodes);
+    uint64_t* hilbert_keys = malloc(sizeof(uint64_t) * mesh->nnodes);
+
+    cavity_st cavity = {0};
+
+    if (!points_order || !hilbert_keys || allocate_cavity(&cavity, triangle_capacity) < 0) {
+
+        free(cavity.elems);
+        free(cavity.is_in_cavity);
+        free(cavity.rim_starting_vertex);
+        free(cavity.rim_twin_he);
         free(points_order);
         free(hilbert_keys);
+
         mesh->nelems = 0;
         return;
     }
-
+    
     // Original insertion order: 0, 1, 2, ...
     for (uint32_t i = 0; i < mesh->nnodes; i++) {
         points_order[i] = i;
@@ -260,6 +268,16 @@ void mesh_triangulate_benchmark(
         printf("CE N'EST PAS UNE DELAUNAY 0.0\n");
     }
     */
+
+    if (stats != NULL && stats->n_walks > 0) {
+        double average_steps =
+            (double)stats->total_steps / stats->n_walks;
+
+        printf("Walking statistics:\n");
+        printf("  Number of walks: %u\n", stats->n_walks);
+        printf("  Average triangles visited: %.2f\n", average_steps);
+        printf("  Maximum triangles visited: %llu\n", stats->max_steps);
+    }
 
     // Free
     free(cavity.elems);
