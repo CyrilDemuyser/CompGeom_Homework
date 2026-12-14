@@ -126,16 +126,35 @@ static const int *random_edge_order(void){
     return orders[rand() % 6];
 }
 
+// Task 1.3 
+// Compare the walking cost with an unsorted insertion order
+static void update_walking_stats(walking_stats_t* stats, unsigned long long steps, int failed) {
+    if (stats == NULL) return;
+
+    stats->total_steps += steps;
+    stats->n_walks++;
+
+    if (steps > stats->max_steps)
+        stats->max_steps = steps;
+
+    if (failed)
+        stats->failed_walks++;
+} // helper for walking stats, to evaluate the walking cost of the stochastic visibility walk ↓
+
+
+
 // Task 1.4
 // In which triangle is the point
-uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t T_start) {
+uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t T_start, walking_stats_t* stats) {
     // Start from certain triangle T0 because we need a starting point, and we can use the previous triangle as a starting point for the next point insertion
     uint32_t T = T_start;
+    unsigned long long steps = 0; // counter of steps (to evaluate walking cost)
     int failsafe_counter = 0; // To prevent infinite loops
     // Each loop : do we return T or do we move to a neighboring triangle ?
     // If we move to a neighboring triangle, we need to check if the point is inside that triangle or not, and if not, we need to move to another neighboring triangle.
     //We keep doing this until we find a triangle that contains the point or until we reach a ghost triangle -> 
     while (1) {
+        steps++;
         if (is_ghost_triangle(mesh, T)) {
             // If T is a ghost triangle, we need to check if the point is inside the triangle
             uint32_t v1 = mesh->elems[3 * T + 0];
@@ -147,17 +166,20 @@ uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t T_sta
                 double d2 = (point[0] - p2[0]) * (p1[0] - p2[0]) + (point[1] - p2[1]) * (p1[1] - p2[1]);
                 if (d1 >= 0 && d2 >= 0) {
                     // The point is on the edge, we can consider it as inside the triangle
+                    update_walking_stats(stats, steps, 0); // update walking stats 
                     return T;
                 }
             }
             if (orient2d(p1, p2, point) > 0) {
                 // We are inside T
+                update_walking_stats(stats, steps, 0); // update walking stats
                 return T;
             }
             int he_ab = 3 * T; // half-edge from a to b, we use this one because we want to go inside a real triangle (the other half-edges have VERTEX_INFINITY as start/end)
             int he_twin = mesh->twin[he_ab];
             if (he_twin == -1) {
                 // We are outside the mesh with no ghost triangle
+                update_walking_stats(stats, steps, 1); // update walking stats
                 return VERTEX_INFINITY;
             }
             T = he_twin / 3;
@@ -180,6 +202,7 @@ uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t T_sta
                 int he_twin = mesh->twin[T * 3 + vertices_order[i]];
                 if (he_twin == -1) {
                     // We are outside the mesh with no ghost triangle
+                    update_walking_stats(stats, steps, 1); // update walking stats
                     return VERTEX_INFINITY;
                 }
                 T = he_twin/3;
@@ -189,11 +212,13 @@ uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t T_sta
         }
         if (!flag) {
             // No edge tested negative: p is inside T
+            update_walking_stats(stats, steps, 0); // update walking stats
             return T;
         }
         failsafe_counter++;
-        if (failsafe_counter > 10000000) {
+        if (failsafe_counter > 100000) { // reduced from previous 10^7
             printf("Error in student_delaunay/%s: Exceeded maximum iterations.\n", __func__);
+            update_walking_stats(stats, steps, 1); // update walking stats
             return -1;
         }
     }

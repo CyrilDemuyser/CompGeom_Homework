@@ -144,4 +144,5 @@ void hilbertCoordinates ( double x, double y,
 /* IMPORTANT TO REMEMBER:
 Hilbert ordering is a nice optimisation tool, 
 not a requirement for Delaunay triangulation to be mathematically correct!
+→ the code works the same, just with a different "walking cost"
 */ 

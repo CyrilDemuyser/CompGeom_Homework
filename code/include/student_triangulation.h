@@ -131,6 +131,11 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
  */
 uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint32_t const nfields);
 
+typedef enum {
+    INSERTION_UNSORTED,
+    INSERTION_HILBERT
+} insertion_order_t; // to evaluate the walking cost
+
 #ifdef __cplusplus
 };
 #endif

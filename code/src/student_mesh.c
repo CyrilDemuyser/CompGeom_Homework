@@ -183,8 +183,8 @@ static uint32_t insert_point_in_triangle(mesh_st* mesh, uint32_t p, cavity_st* c
     if (T0 >= mesh->nelems || mesh->nelems > cavity->elems_capacity)
         return VERTEX_INFINITY;
     uint32_t T_current = split_he >= 0 ? T0 : stochastic_visibility_walk(mesh, &mesh->nodes[2 * p], T0);
-    if (T_current == VERTEX_INFINITY) {
-            return -1;
+    if (T_current == WALK_FAILED || T_current == VERTEX_INFINITY) {
+            return T_current; // Return immediately if the walk failed or if the point is outside the mesh
         }
     uint32_t cavity_count = grow_cavity_BFS(mesh, &mesh->nodes[2 * p], T_current, cavity);
     if (!cavity_count) return VERTEX_INFINITY;
