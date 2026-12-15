@@ -264,7 +264,7 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
         }
         else {
             if (!respects_min_spacing(mesh, circumcenter, min_spacing)) continue;
-            uint32_t seed = stochastic_visibility_walk(mesh, circumcenter, T);
+            uint32_t seed = stochastic_visibility_walk(mesh, circumcenter, T, NULL);
             if (seed == VERTEX_INFINITY) continue;
             // The circumcenter does not encroach any boundary segment, we can insert it
             uint32_t new_point_index = mesh->nnodes;
@@ -290,7 +290,7 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
             double wb = ((px - ax) * (cy - ay) - (py - ay) * (cx - ax)) / det;
             double wc = ((bx - ax) * (py - ay) - (by - ay) * (px - ax)) / det;
             double wa = 1.0 - wb - wc;
-            uint32_t inserted_in = insert_point(mesh, new_point_index, cavity, seed);
+            uint32_t inserted_in = insert_point( mesh, new_point_index, cavity, seed, NULL);
             if (inserted_in == VERTEX_INFINITY) {
                 printf("Error in student_mesh.c/%s: Insertion of circumcenter failed.\n", __FUNCTION__);
                 mesh->nnodes -= 1; // Rollback insertion

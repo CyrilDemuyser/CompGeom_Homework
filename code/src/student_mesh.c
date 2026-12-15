@@ -223,7 +223,7 @@ uint32_t split_segment(mesh_st* mesh, uint32_t v0, uint32_t v1, cavity_st* cavit
     mesh->nodes[2 * new_point_index + 1] = midpoint[1];
 
     // Insert the new point into the triangulation
-    uint32_t T_current = insert_point_in_triangle(mesh, new_point_index, cavity, T0, he);
+    uint32_t T_current = insert_point_in_triangle(mesh, new_point_index, cavity, T0, he, NULL);
     if (T_current == VERTEX_INFINITY) {
         mesh->nnodes -= 1; // Rollback insertion
         printf("Error in student_mesh.c/%s: Insertion of new point failed.\n", __FUNCTION__);
