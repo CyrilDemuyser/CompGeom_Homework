@@ -355,3 +355,31 @@ int filter_wall_crossing_triangles(mesh_st *mesh, boundary_st solid_boundary, qu
 
 
 
+boundary_st extract_free_surface_edges(boundary_st *boundary, node_type_et *node_type){
+    boundary_st surface = {0};
+
+    surface.nodes = boundary->nodes;
+    surface.nnodes = boundary->nnodes;
+
+    surface.edges = malloc(
+        (size_t)2 * boundary->nedges * sizeof(uint32_t)
+    );
+
+    if (!surface.edges)
+        return surface;
+
+    for (uint32_t i = 0; i < boundary->nedges; i++){
+        uint32_t a = boundary->edges[2*i];
+        uint32_t b = boundary->edges[2*i+1];
+
+        if (node_type[a] == WALL && node_type[b] == WALL)
+            continue;
+
+        surface.edges[2*surface.nedges] = a;
+        surface.edges[2*surface.nedges+1] = b;
+
+        surface.nedges++;
+    }
+
+    return surface;
+}

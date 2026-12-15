@@ -5,6 +5,7 @@
 #include "student_triangulation.h"
 #include "student_alpha.h"
 #include "student_spatial_search.h"
+#include "project_solver.h"
 
 int initialize_uniform_size_field(mesh_st *mesh);
 
@@ -26,5 +27,9 @@ void interpolate_fields_splitting(double **fields, uint32_t nfields, uint32_t v0
 
 void interpolate_fields_insertion(mesh_st *mesh, double **fields, uint32_t nfields, uint32_t a, uint32_t b, uint32_t c, uint32_t new_point_index, 
     double wa, double wb, double wc);
+
+uint32_t node_to_coarsen(mesh_st *mesh, node_type_et *node_type);
+
+static int triangle_too_fine(mesh_st *mesh, uint32_t T, double target_size);
 
 #endif /* STUDENT_REFINEMENT_H */

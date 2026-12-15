@@ -31,6 +31,8 @@ int filter_wall_crossing_triangles(mesh_st *mesh, boundary_st solid_boundary, qu
 int pfem_save_step(const char *filename, const mesh_st *mesh, const double *uvp,
                    const node_type_et *node_type, double time, double dt);
 
+boundary_st extract_free_surface_edges(boundary_st *boundary, node_type_et *node_type);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,8 +1,0 @@
-{
-	"InstallScripts" : 
-	[
-		"/home/ofi/CompGeom_Homework/build/cmake_install.cmake",
-		"/home/ofi/CompGeom_Homework/build/exec/cmake_install.cmake"
-	],
-	"Parallel" : false
-}

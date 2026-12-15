@@ -36,6 +36,7 @@ void print_usage(void) {
             "\t --save-every N   Save the first step and every N steps thereafter (default: 100)\n"
             "\t --save-dt SEC    Alternatively, save when simulated time crosses multiples of SEC\n"
             "\t --initial-mesh      STRING  A file containing a mesh\n"
+            "\t --headless      Export VTK without opening the viewer\n"
             "\t --initial-boundary  STRING  A file containing the solid boundaries\n"
     );
 }
@@ -192,9 +193,10 @@ The simulation evolves over time. Saving its state at different moments allows u
 int main(int argc, char ** argv) {
 
     double T = 5;  // The final time
-    double dt = 0.01;  // A single time step
+    double dt = 0.0015;  // A single time step
     double fps = 60.0; // Frame per second
     double beta = 1.0;
+    int headless = 0;
                        
     char const* bnd_file = NULL;
     char const* mesh_file = NULL;
@@ -207,6 +209,11 @@ int main(int argc, char ** argv) {
 
     int cur_arg = 1;
     while (cur_arg < argc) {
+        if (strcmp(argv[cur_arg], "--headless") == 0) {
+            headless = 1;
+            ++cur_arg;
+            continue;
+        }
 
         // There is a value to read 
         if (cur_arg + 1 < argc) {
@@ -383,12 +390,13 @@ int main(int argc, char ** argv) {
         mesh_triangulate(&mesh);
         
         // Compute the alpha-shape 
-        alpha_filter_local(&mesh, ALPHA_AVERAGE); // from student_alpha.h
+        // The compact layers are graded for the same mean size as mesh_refine_step.
+        alpha_filter_local(&mesh, ALPHA_AVERAGE);
 
-        
+        // Filter triangles crossing boundaries
+        filter_wall_crossing_triangles(&mesh, solid_boundaries, solid_qt);
 
         boundary_st fluid_boundaries = {0};
-
         if (!pfem_prepare_solver_mesh(&mesh, uvp, &fluid_boundaries)) {
             fprintf(stderr, "Cannot prepare the fluid mesh at t=%g (%u triangles).\n", t, mesh.nelems);
             result = EXIT_FAILURE;
@@ -408,21 +416,39 @@ int main(int argc, char ** argv) {
         
         → The quadtree is used to efficiently store and query the size field information, allowing for adaptive mesh refinement.
         */
-        
-        quadtree_st *fluid_qt = quadtree_new(8, 32);
-        quadtree_set_edges(fluid_qt, fluid_boundaries.nodes, fluid_boundaries.edges, fluid_boundaries.nnodes, fluid_boundaries.nedges);
-        quadtree_build(fluid_qt);
-        
-        int status_size = update_size_field(&mesh, &fluid_boundaries, fluid_qt); // Adapt the mesh (temp)
 
-        quadtree_destroy(fluid_qt);
-        free(fluid_qt);
-        free(fluid_boundaries.edges);
-
-        if (status_size < 0) {
+        node_type_et *node_type = calloc((size_t)mesh.nnodes, sizeof *node_type); // node classification: BULK, FREE_SURFACE, WALL
+        if (node_type == NULL) {
             result = EXIT_FAILURE;
+            free(fluid_boundaries.edges);
             break;
         }
+
+        // Check which nodes are close to the solid boundaries (coloring)
+        
+        for (uint32_t i = 0; i < mesh.nnodes; ++i) {
+            node_type[i] = BULK;
+        }
+        classify_nodes(node_type, &fluid_boundaries, solid_qt);
+        
+        boundary_st surface = extract_free_surface_edges(&fluid_boundaries, node_type);
+        quadtree_st *surface_qt = quadtree_new(8, 32);
+
+        quadtree_set_edges(surface_qt,surface.nodes,surface.edges,surface.nnodes,surface.nedges);
+
+        quadtree_build(surface_qt);
+
+        
+        update_size_field(&mesh, &surface, surface_qt);
+
+        quadtree_destroy(surface_qt);
+        free(surface_qt);
+        free(surface.edges);
+        free(fluid_boundaries.edges);
+        free(node_type);
+
+
+
 
         mesh_adapt(&mesh, NULL, &uvp, 3);
 
@@ -444,7 +470,7 @@ int main(int argc, char ** argv) {
         The boundary reconstructed before adaptation is no longer guaranteed to represent the adapted mesh.
         */
 
-        node_type_et *node_type = malloc((size_t)mesh.nnodes * sizeof *node_type); // node classification: BULK, FREE_SURFACE, WALL
+        node_type = malloc((size_t)mesh.nnodes * sizeof *node_type); // node classification: BULK, FREE_SURFACE, WALL
         if (node_type == NULL) {
             result = EXIT_FAILURE;
             free(fluid_boundaries.edges);
@@ -461,7 +487,9 @@ int main(int argc, char ** argv) {
         // Choose dt using the mesh size and velocity
         props.dt = compute_dt(&mesh, uvp, beta, dt);
 
-        if (props.dt < 1e-6 && !deleted_this_step) {
+        const double dt_threshold = 1e-5;
+
+        if (props.dt < dt_threshold && !deleted_this_step) {
             deleted_this_step = 1;
             uint32_t closest_node = find_closest_nodes(&mesh);
             free(node_type);
@@ -516,7 +544,8 @@ int main(int argc, char ** argv) {
         // Advect the nodes
         advect_nodes(&mesh, &fluid_boundaries, node_type, solid_qt, uvp, props);
         t += props.dt;
-        deleted_this_step = 0;
+        
+        
 
 
         // Tiny tolerance so rounding error (e.g. 0.29999999999999993 vs 0.3) doesn't cause a save to be skipped.
@@ -548,16 +577,53 @@ int main(int argc, char ** argv) {
         }
         counter++;
 
-        free(node_type);
         free(fluid_boundaries.edges);
-        if (result != EXIT_SUCCESS) break;
+        if (result != EXIT_SUCCESS) {
+            free(node_type);
+            break;
+        }
 
-        scene_add_nodes(mesh.nodes, mesh.nnodes);
-        scene_add_mesh(mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, uvp, 3, 2);
-        scene_add_edges(solid_boundaries.nodes, solid_boundaries.nnodes, solid_boundaries.edges, solid_boundaries.nedges);
-        display();
+        if (!headless) {
+            scene_add_nodes(mesh.nodes, mesh.nnodes);
+            scene_add_mesh(mesh.nodes, mesh.nnodes, mesh.elems, mesh.nelems, uvp, 3, 2);
+            scene_add_edges(solid_boundaries.nodes, solid_boundaries.nnodes, solid_boundaries.edges, solid_boundaries.nedges);
+            display();
+        }
+
+        // Keep the last displayed mesh intact when there is no next step.
+        
+        uint32_t node_to_remove = t < T ? node_to_coarsen(&mesh, node_type) : UINT32_MAX;
+        free(node_type);
+        if (node_to_remove != UINT32_MAX && !deleted_this_step) {
+            uint32_t previous_nodes = mesh.nnodes;
+            if (remove_node(&mesh, node_to_remove) < 0) {
+                fprintf(stderr, "Cannot remove node %u at t=%g (dt=%g).\n", node_to_remove, t, props.dt);
+                result = EXIT_FAILURE;
+                break;
+            }
+            boundary_st rebuilt = {0};
+
+            if (!pfem_prepare_solver_mesh(&mesh, uvp, &rebuilt)) {
+                fprintf(stderr, "Cannot rebuild mesh after removing node %u at t=%g (%u triangles).\n",
+                        node_to_remove, t, mesh.nelems);
+                result = EXIT_FAILURE;
+                break;
+            }
+            free(rebuilt.edges);
+            if (mesh.nnodes >= previous_nodes) {
+                fprintf(stderr, "Node removal failed at t=%g (dt=%g, node=%u, nodes=%u -> %u).\n",
+                        t, props.dt, node_to_remove, previous_nodes, mesh.nnodes);
+                result = EXIT_FAILURE;
+                break;
+            }
+            //printf("Coarsened mesh at t=%g (dt=%g, node=%u, nodes=%u -> %u).\n",t, props.dt, node_to_remove, previous_nodes, mesh.nnodes);
+        }
+        
+        deleted_this_step = 0;
+                    
     }
-    display_wait();
+        
+    if (!headless) display_wait();
     
     free(mesh.nodes);
     free(mesh.elems);

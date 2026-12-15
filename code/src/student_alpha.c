@@ -97,18 +97,19 @@ double triangle_local_alpha(mesh_st const *mesh, uint32_t t, alpha_method_t meth
 }
 
 int alpha_filter_local(mesh_st *mesh, alpha_method_t method){
-        if (method != ALPHA_AVERAGE &&
+    if (method != ALPHA_AVERAGE &&
         method != ALPHA_MINIMUM &&
         method != ALPHA_MAXIMUM) {
         printf("Error: invalid alpha method.\n"); // check that the selected method is valid
         return -1;
     }
 
-    uint8_t *to_delete = malloc(sizeof(uint8_t) * mesh->nelems);
 
+    uint8_t *to_delete = malloc(sizeof(uint8_t) * mesh->nelems);
+    double alpha = 1.5; // This is a constant that can be adjusted based on the desired filtering criteria
     for (uint32_t t = 0; t < mesh->nelems; ++t) { // examine every triangle
         double R = triangle_circumradius(mesh, t);
-        double alpha_T = triangle_local_alpha(mesh, t, method);
+        double alpha_T = alpha * triangle_local_alpha(mesh, t, method);
         if (R > alpha_T) {
             to_delete[t] = 1;
         }

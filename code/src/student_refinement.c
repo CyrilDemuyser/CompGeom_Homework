@@ -5,6 +5,7 @@
 #include "student_mesh.h"
 #include "student_delaunay.h"
 #include "student_spatial_search.h"
+#include "project_solver.h"
 
 // ======== NAIVE BASELINE =========
 
@@ -24,7 +25,7 @@ int initialize_uniform_size_field(mesh_st *mesh){
     mesh->size_field = sizes;
 
     for (uint32_t v = 0; v < mesh->nnodes; ++v) {
-        mesh->size_field[v] = 0.1;
+        mesh->size_field[v] = 0.004;
     }
 
     return 0;
@@ -44,12 +45,19 @@ We then generalized the refinement using a Chew-inspired procedure that:
 // ======== ULTRA SUPRA INSANE SIZE FIELD =========
 int update_size_field(mesh_st *mesh, boundary_st *boundary, quadtree_st *qt){
     // We want smaller triangles at the boundary and larger triangles in the interior of the domain.
-    // We will use a simple heuristic based on the distance to the boundary edges.
+    // We will use a simple heuristic based on the distance to the boundary. (which is here the free surface, but we could use any boundary)
     // For each node, we will compute the distance to the nearest boundary edge and set the target size field accordingly.
     // Parameters for the function
-    const double h_min = 0.02;
-    const double h_max = 0.032;
-    const double L = 0.1;
+    const double h_min = 0.0007;
+    const double h_max = 0.0090;
+    const double L = 0.005; // characteristic length scale for the transition from h_min to h_max
+
+    if (boundary->nedges == 0) {
+        for (uint32_t i = 0; i < mesh->nnodes; i++){
+            mesh->size_field[i] = h_max;
+        }
+        return 0;
+    }
     
     for (int i = 0; i < mesh->nnodes ; i++){
         double ix = mesh->nodes[2*i];
@@ -211,7 +219,7 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
             mesh->size_field[vertices[2]]
         ) / 3.0;
 
-        double min_spacing = target_size;
+        double min_spacing = 0.7 * target_size;
         if (!triangle_is_bad(mesh, T, rho, target_size)) {
             continue; // Triangle is good, move to the next one
         }
@@ -365,6 +373,9 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
         }
         added_nodes++;
     }
+    if (added_nodes != 0){
+        //printf("Added %u nodes during refinement.\n", added_nodes);
+    }
     
     if (fields != NULL && nfields > 0) {
         *fields = pfields;
@@ -375,4 +386,46 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
     free(cavity.rim_starting_vertex);
     free(cavity.rim_twin_he);
     return added_nodes;
+}
+
+uint32_t node_to_coarsen(mesh_st *mesh, node_type_et *node_type){
+
+    // Only consider triangles with a circumradius below 10% of the local target.
+    const double coarsening_ratio = 0.15;
+    double best_ratio = coarsening_ratio;
+    uint32_t candidate = UINT32_MAX;
+
+    for (uint32_t T = 0; T < mesh->nelems; T++){
+
+        uint32_t vertices[3];
+        get_vertices_triangle(mesh, T, vertices);
+
+        double target_size = (
+            mesh->size_field[vertices[0]] +
+            mesh->size_field[vertices[1]] +
+            mesh->size_field[vertices[2]]
+        ) / 3.0;
+
+        if (target_size <= 0.0)
+            continue;
+
+        double radius = triangle_circumradius(mesh, T);
+        double ratio = radius / target_size;
+
+        if (ratio >= best_ratio)
+            continue;
+
+        for (uint32_t i = 0; i < 3; i++){
+
+            uint32_t v = vertices[i];
+
+            if (node_type[v] == BULK){
+                best_ratio = ratio;
+                candidate = v;
+                break;
+            }
+        }
+    }
+
+    return candidate;
 }
