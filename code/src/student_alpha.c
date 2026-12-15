@@ -103,6 +103,12 @@ int alpha_filter_local(mesh_st *mesh, alpha_method_t method){
         printf("Error: invalid alpha method.\n"); // check that the selected method is valid
         return -1;
     }
+    /*
+    These choices have different consequences:
+    - Minimum: conservative acceptance. A single restrictive vertex can reject a triangle.
+    - Maximum: permissive acceptance. A single permissive vertex can allow a triangle.
+    - Average: intermediate behaviour.
+    */
 
 
     uint8_t *to_delete = malloc(sizeof(uint8_t) * mesh->nelems);

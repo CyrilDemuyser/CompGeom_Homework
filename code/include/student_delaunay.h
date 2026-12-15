@@ -7,7 +7,7 @@
 
 void create_initial_triangle(mesh_st* mesh, uint32_t* initial_vertices);
 
-uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t previous_elem);
+uint32_t stochastic_visibility_walk(mesh_st* mesh, double* point, uint32_t previous_elem, walking_stats_t* stats);
 
 uint32_t grow_cavity_BFS(mesh_st* mesh, double* point, uint32_t T0, cavity_st* cavity);
 

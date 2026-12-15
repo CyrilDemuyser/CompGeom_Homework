@@ -61,6 +61,19 @@ typedef struct{
 
 } cavity_st;
 
+// --- Added for walking statistics ---
+typedef struct {
+    unsigned long long total_steps;
+    unsigned long long max_steps;
+    unsigned int n_walks;
+    unsigned int failed_walks;
+} walking_stats_t; // to evaluate walking cost
+
+typedef enum {
+    INSERTION_UNSORTED,
+    INSERTION_HILBERT
+} insertion_order_t; // to evaluate the walking cost
+
 // ============================= Functions ============================
 
 /* Triangulate the nodes of an existing triangulation. Tries to reuse memory if it exists.
@@ -130,6 +143,8 @@ uint32_t mesh_refine_step(mesh_st *mesh, boundary_st *boundary, double **fields,
  * @return nadd: The number of added nodes in the mesh
  */
 uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint32_t const nfields);
+
+
 
 #ifdef __cplusplus
 };

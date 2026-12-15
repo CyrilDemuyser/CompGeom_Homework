@@ -13,6 +13,41 @@
 #include "He_st.h"
 #include <string.h>
 
+/*
+==================== CLARIFICATIONS ON THE SIZE FIELD ====================
+- The size field is a scalar value associated with each node in the mesh.
+- The size field doesn't tell us how large our triangles currently are:
+  → it tells us how large they SHOULD IDEALLY be.
+
+That is why an ADAPTIVE MESH REFINEMENT algorithm is possible.
+1. Physical simulation          → Calculate particle positions, velocities, free-surface geometry, etc.;
+2. Construct the size field     → Determine the desired mesh resolution at different locations;
+3. Evaluate the existing mesh   → Compare actual element sizes against desired sizes;
+4. Adapt the mesh               → Refine, coarsen or preserve elements as appropriate;
+5. Continue the simulation      → Use the updated mesh for the next computational step;
+
+==================== RELATION WITH ALPHA SHAPE ============================
+The size field and the alpha shape control two different aspects of the mesh, but they can influence one another.
+- The size field controls the desired spatial resolution 
+  → how large should the mesh elements be?
+- The alpha shape controls the geometrical representation of the point cloud: 
+  → which regions should be considered part of the reconstructed domain, including its boundary and holes?
+
+By introducing a locally assigned alpha, we are essentially making the geometrical reconstruction criterion spatially dependent.
+(see student_alpha.h and student_alpha.c for more details)
+
+______________________________________________________________________________________________
+                |    ALPHA SHAPE	                 |   SIZE FIELD
+----------------------------------------------------------------------------------------------
+Main purpose	|    Geometrical reconstruction	     |   Mesh resolution
+Controls	    |    Triangle acceptance	         |   Desired element dimensions
+Small value	    |    Tighter reconstruction	         |   Finer mesh
+Large value	    |    More permissive reconstruction	 |   Coarser mesh
+Main concern	|    Correct geometry and topology	 |   Computational efficiency and accuracy
+______________________________________________________________________________________________
+===========================================================================
+*/
+
 int pfem_save_step(const char *filename, const mesh_st *mesh, const double *uvp,
                    const node_type_et *node_type, double time, double dt) {
     if (!filename || !mesh || !mesh->nodes || !mesh->elems || !uvp || !node_type)

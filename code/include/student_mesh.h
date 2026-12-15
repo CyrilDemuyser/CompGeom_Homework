@@ -24,7 +24,7 @@ int check_empty_circles(mesh_st *mesh);
 
 int allocate_cavity(cavity_st* cavity, uint32_t min_nelems);
 
-uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0);
+uint32_t insert_point(mesh_st* mesh, uint32_t p, cavity_st* cavity, uint32_t T0, walking_stats_t* stats);
 
 
 uint32_t split_segment(mesh_st* mesh, uint32_t v0, uint32_t v1, cavity_st* cavity, uint32_t T0);
