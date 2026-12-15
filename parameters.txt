@@ -1,0 +1,66 @@
+Parameters for dam break no obstacle :
+in update_size_field :
+    const double h_min = 0.005;
+    const double h_max = 0.025;
+    const double L = 0.05;
+
+in mesh_refine_step :
+        double target_size = (
+            mesh->size_field[vertices[0]] +
+            mesh->size_field[vertices[1]] +
+            mesh->size_field[vertices[2]]
+        ) / 3.0;
+
+        double min_spacing = 0.7 * target_size;
+
+in node_to_coarsen :
+    const double coarsening_ratio = 0.25;
+
+in initialize_uniform_size_field :
+mesh->size_field[v] = 0.1;
+
+in alpha_filter_local :
+double alpha = 1.5
+
+
+Parameters for falling droplet in bulk :
+
+const double h_min = 0.001;
+const double h_max = 0.0105;
+const double L = 0.0065;
+
+double target_size = (
+            mesh->size_field[vertices[0]] +
+            mesh->size_field[vertices[1]] +
+            mesh->size_field[vertices[2]]
+        ) / 3.0;
+
+        double min_spacing = 0.7 * target_size;
+
+const double coarsening_ratio = 0.15
+
+mesh->size_field[v] = 0.01;
+
+ double alpha = 1.15
+
+
+Parameters for the bowl :
+
+    const double h_min = 0.0007;
+    const double h_max = 0.0090;
+    const double L = 0.005;
+
+double target_size = (
+            mesh->size_field[vertices[0]] +
+            mesh->size_field[vertices[1]] +
+            mesh->size_field[vertices[2]]
+        ) / 3.0;
+
+        double min_spacing = 0.7 * target_size;
+
+
+const double coarsening_ratio = 0.15;
+
+mesh->size_field[v] = 0.004;
+
+double alpha = 1.5;
