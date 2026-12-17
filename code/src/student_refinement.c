@@ -7,6 +7,9 @@
 #include "student_spatial_search.h"
 #include "project_solver.h"
 
+
+// → we need to implement a way to optimize the size field WITHOUT prior knowledge of the point set shape
+
 // ======== NAIVE BASELINE =========
 
 // Initialize the target size field using the current experimental formula
@@ -30,8 +33,6 @@ int initialize_uniform_size_field(mesh_st *mesh){
 
     return 0;
 }
-// ↑ This is the simplified optimization of the alpha shape
-// → we need to implement a way to optimize the size field WITHOUT prior knowledge of the point set shape
     
 /*
 "We first implemented a naive adaptation strategy based on 
