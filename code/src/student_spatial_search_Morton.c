@@ -12,8 +12,8 @@
 
 // ===== MORTON OPTIMIZATION =====
 /*
-All functions with the same name as the other '4_complete_project.c' file have been renamed
-to avoid confucion in case of calling them in the same executable.
+All functions with the same name as the other '4_complete_project.c' file should be renamed
+to avoid confucion in case of calling them in the same executable file.
 In particular:
 - morton_quadtree(...)                 →   morton_quadtree_new(...)
 - quadtree_build(...)                  →   morton_quadtree_build(...)
