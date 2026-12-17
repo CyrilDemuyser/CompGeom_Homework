@@ -12,6 +12,7 @@ The Morton code is a method of mapping multidimensional data to one dimension wh
 This can be useful for certain types of spatial queries and optimizations.
 It could help optimize performance for certain operations, such as nearest neighbor searches or range queries.
 The Morton code is computed by interleaving the bits of the coordinates of a point.
+It allows to build a LINEAR QUADTREE, where the nodes are stored in a linear array and can be accessed using their Morton codes.
 */
 
 
