@@ -296,19 +296,3 @@ void triangle_centroid(mesh_st const *mesh, uint32_t t, double *center){
                  mesh->nodes[2*c+1]) / 3.0;
 }
 
-// Renvoie 1 si tous les triangles passent le test du cercle vide, 0 sinon.
-// FONCTION FULL CHATGPT !!
-int check_empty_circles(mesh_st *mesh) {
-    for (uint32_t t = 0; t < mesh->nelems; ++t) {
-        uint32_t *v = &mesh->elems[3*t];
-        double *A = &mesh->nodes[2*v[0]], *B = &mesh->nodes[2*v[1]], *C = &mesh->nodes[2*v[2]];
-        if (orient2d(A, B, C) <= 0) return 0;
-        for (int i = 0; i < 3; i++) {
-            int tw = mesh->twin[3*t + i];
-            if (tw == -1) continue;
-            uint32_t opp = mesh->elems[3*(tw/3) + (tw%3 + 2) % 3]; // sommet opposé
-            if (incircle(A, B, C, &mesh->nodes[2*opp]) > 0) return 0;
-        }
-    }
-    return 1;
-}

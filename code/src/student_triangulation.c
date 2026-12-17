@@ -128,15 +128,6 @@ void mesh_triangulate(mesh_st * mesh) {
     //printf("MESH AFTER DISCARDING\n");
     //print_triangles(mesh);
 
-    /*
-    int check_flag = check_empty_circles(mesh);
-    if (check_flag){
-        //printf("C'est bon :)\n");
-    }
-    else{
-        printf("CE N'EST PAS UNE DELAUNAY 0.0\n");
-    }
-    */
 
     // Free
     free(cavity.elems);
