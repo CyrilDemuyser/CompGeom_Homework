@@ -36,7 +36,8 @@ void print_usage(void) {
             "\t --save-every N   Save the first step and every N steps thereafter (default: 100)\n"
             "\t --save-dt SEC    Alternatively, save when simulated time crosses multiples of SEC\n"
             "\t --initial-mesh      STRING  A file containing a mesh\n"
-            "\t --headless      Export VTK without opening the viewer\n"
+            "\t --headless      Run without opening the viewer\n"
+            "\t --no-save       Skip VTK output and output directory creation\n"
             "\t --initial-boundary  STRING  A file containing the solid boundaries\n"
     );
 }
@@ -197,6 +198,7 @@ int main(int argc, char ** argv) {
     double fps = 60.0; // Frame per second
     double beta = 1.0;
     int headless = 0;
+    int save_enabled = 1;
                        
     char const* bnd_file = NULL;
     char const* mesh_file = NULL;
@@ -209,6 +211,11 @@ int main(int argc, char ** argv) {
 
     int cur_arg = 1;
     while (cur_arg < argc) {
+        if (strcmp(argv[cur_arg], "--no-save") == 0) {
+            save_enabled = 0;
+            ++cur_arg;
+            continue;
+        }
         if (strcmp(argv[cur_arg], "--headless") == 0) {
             headless = 1;
             ++cur_arg;
@@ -286,7 +293,7 @@ int main(int argc, char ** argv) {
     }
 
     char output_prefix[1024];
-    if (!prepare_export(export_prefix, output_prefix, sizeof output_prefix)) {
+    if (save_enabled && !prepare_export(export_prefix, output_prefix, sizeof output_prefix)) {
         fprintf(stderr, "Cannot prepare VTK output for %s\n", export_prefix);
         return EXIT_FAILURE;
     }
@@ -556,7 +563,7 @@ int main(int argc, char ** argv) {
         } else {
             save_now = (counter % save_every == 0);    // step-based: every save_every iterations
         }
-        if (save_now) {
+        if (save_enabled && save_now) {
             printf("Saving step %llu at t=%g (dt=%g)\n", step, t, props.dt);
             /* Build filename like "<prefix>_000012.vtk" */
             char filename[sizeof output_prefix + 32];
