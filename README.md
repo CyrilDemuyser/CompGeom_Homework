@@ -1,11 +1,3 @@
-# LMECA2170 Project
+# LMECA2170 | 2D PFEM
 
-This repo contains the project given to students of the course "numerical geometry" 
-during the fall semester of 2026.
-
-```text
-.
-├── code          // Contains the skeleton + helper functions. Given to students
-├── statement     // Contains the latex files and images necessary to compile the statement's PDF
-└── README.md
-```
+See [code/README.md](code/README.md) for build instructions, input files and mesh parameters. The default case is a drop falling into a pool.
