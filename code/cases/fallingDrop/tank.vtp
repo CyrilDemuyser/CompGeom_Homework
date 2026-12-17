@@ -1,0 +1,5 @@
+<?xml version='1.0' encoding='utf-8'?>
+<VTKFile type="PolyData" version="0.1" byte_order="LittleEndian"><PolyData><Piece NumberOfPoints="4" NumberOfLines="3" NumberOfVerts="0" NumberOfStrips="0" NumberOfPolys="0"><Points><DataArray type="Float64" NumberOfComponents="3" format="ascii">0.0 0.21 0
+0.0 0.0 0
+0.3 0.0 0
+0.3 0.21 0</DataArray></Points><Lines><DataArray type="Int64" Name="connectivity" format="ascii">0 1 1 2 2 3</DataArray><DataArray type="Int64" Name="offsets" format="ascii">2 4 6</DataArray></Lines></Piece></PolyData></VTKFile>

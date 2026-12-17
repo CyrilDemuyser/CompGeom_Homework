@@ -25,7 +25,7 @@ int initialize_uniform_size_field(mesh_st *mesh){
     mesh->size_field = sizes;
 
     for (uint32_t v = 0; v < mesh->nnodes; ++v) {
-        mesh->size_field[v] = 0.004;
+        mesh->size_field[v] = 0.01;
     }
 
     return 0;
@@ -48,9 +48,9 @@ int update_size_field(mesh_st *mesh, boundary_st *boundary, quadtree_st *qt){
     // We will use a simple heuristic based on the distance to the boundary. (which is here the free surface, but we could use any boundary)
     // For each node, we will compute the distance to the nearest boundary edge and set the target size field accordingly.
     // Parameters for the function
-    const double h_min = 0.0007;
-    const double h_max = 0.0090;
-    const double L = 0.005; // characteristic length scale for the transition from h_min to h_max
+    const double h_min = 0.001;
+    const double h_max = 0.0105;
+    const double L = 0.0065; // characteristic length scale for the transition from h_min to h_max
 
     if (boundary->nedges == 0) {
         for (uint32_t i = 0; i < mesh->nnodes; i++){
