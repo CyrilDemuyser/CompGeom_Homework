@@ -10,12 +10,6 @@
 
 // → we need to implement a way to optimize the size field WITHOUT prior knowledge of the point set shape
 
-// ======== NAIVE BASELINE =========
-
-// Initialize the target size field using the current experimental formula
-// First naive Chew refinement implementation
-// We will use this one before entering the time loop
-// Once we enter the time loop we have information on the field
 int initialize_uniform_size_field(mesh_st *mesh){
     mesh_allocate_size_field(mesh, mesh->nnodes);
     double *sizes = mesh->size_field;
