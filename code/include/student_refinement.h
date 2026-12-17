@@ -30,6 +30,4 @@ void interpolate_fields_insertion(mesh_st *mesh, double **fields, uint32_t nfiel
 
 uint32_t node_to_coarsen(mesh_st *mesh, node_type_et *node_type);
 
-static int triangle_too_fine(mesh_st *mesh, uint32_t T, double target_size);
-
 #endif /* STUDENT_REFINEMENT_H */

@@ -46,7 +46,7 @@ void mesh_triangulate(mesh_st * mesh) {
     mesh->nelems = 0;
     if (mesh->nnodes < 3 || mesh->nnodes > INT_MAX / 6) return;
     uint32_t triangle_capacity = 2 * mesh->nnodes - 2; // max number of triangles in a 2D triangulation with n vertices is 2n - 2
-    if (mesh->elems_capacity == NULL) {
+    if (mesh->elems_capacity == 0) {
         mesh->elems_capacity = triangle_capacity;
         mesh_allocate_triangles(mesh, triangle_capacity);
         mesh_allocate_twins(mesh, triangle_capacity);
@@ -159,7 +159,7 @@ void mesh_triangulate_benchmark(
     mesh->nelems = 0;
     if (mesh->nnodes < 3 || mesh->nnodes > INT_MAX / 6) return;
     uint32_t triangle_capacity = 2 * mesh->nnodes - 2; // max number of triangles in a 2D triangulation with n vertices is 2n - 2
-    if (mesh->elems_capacity == NULL) {
+    if (mesh->elems_capacity == 0) {
         mesh->elems_capacity = triangle_capacity;
         mesh_allocate_triangles(mesh, triangle_capacity);
         mesh_allocate_twins(mesh, triangle_capacity);

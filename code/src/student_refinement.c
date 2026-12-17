@@ -25,7 +25,7 @@ int initialize_uniform_size_field(mesh_st *mesh){
     mesh->size_field = sizes;
 
     for (uint32_t v = 0; v < mesh->nnodes; ++v) {
-        mesh->size_field[v] = 0.01;
+        mesh->size_field[v] = 0.01; // Hardcoded -> to change
     }
 
     return 0;
@@ -42,15 +42,15 @@ We then generalized the refinement using a Chew-inspired procedure that:
 - and inserts either Steiner points or boundary split points accordingly.
 */
 
-// ======== ULTRA SUPRA INSANE SIZE FIELD =========
+// ======== ADAPTIVE SIZE FIELD =========
 int update_size_field(mesh_st *mesh, boundary_st *boundary, quadtree_st *qt){
     // We want smaller triangles at the boundary and larger triangles in the interior of the domain.
     // We will use a simple heuristic based on the distance to the boundary. (which is here the free surface, but we could use any boundary)
     // For each node, we will compute the distance to the nearest boundary edge and set the target size field accordingly.
     // Parameters for the function
-    const double h_min = 0.001;
-    const double h_max = 0.0105;
-    const double L = 0.0065; // characteristic length scale for the transition from h_min to h_max
+    const double h_min = 0.001; // Min size
+    const double h_max = 0.0105; // Max size
+    const double L = 0.0065; // length of the transition from h_min to h_max
 
     if (boundary->nedges == 0) {
         for (uint32_t i = 0; i < mesh->nnodes; i++){
@@ -331,7 +331,7 @@ void interpolate_fields_insertion(mesh_st *mesh, double **fields, uint32_t nfiel
     }
 }
 
-// Main Chew refinement function. je vais exploser mon ecran
+// Main Chew refinement function
 uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint32_t const nfields){
     // Initialize the target size field.
     // The size field is read before the refinement for alpha shape computation, so we need to initialize it before the refinement.
@@ -390,7 +390,7 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
 
 uint32_t node_to_coarsen(mesh_st *mesh, node_type_et *node_type){
 
-    // Only consider triangles with a circumradius below 10% of the local target.
+    // Only consider triangles with a circumradius below some percentage of the local target.
     const double coarsening_ratio = 0.15;
     double best_ratio = coarsening_ratio;
     uint32_t candidate = UINT32_MAX;

@@ -522,8 +522,8 @@ int main(int argc, char ** argv) {
                 result = EXIT_FAILURE;
                 break;
             }
-            fprintf(stderr, "Small dt=%g at t=%g. Removed node %u (%u -> %u nodes), retrying.\n",
-                    props.dt, t, closest_node, previous_nodes, mesh.nnodes);
+            //fprintf(stderr, "Small dt=%g at t=%g. Removed node %u (%u -> %u nodes), retrying.\n",
+            //       props.dt, t, closest_node, previous_nodes, mesh.nnodes);
             continue;
             // Instead of continuing with an impractically small time step, 
             // it attempts to remove a problematic node and reconstruct the fluid mesh.

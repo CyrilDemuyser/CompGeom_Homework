@@ -320,7 +320,6 @@ int filter_wall_crossing_triangles(mesh_st *mesh, boundary_st solid_boundary, qu
 
     → this function prevents those triangles from being included in the mesh by removing them.
     */
-    const double eps = 1e-10; // small tolerance to avoid numerical issues when checking for intersections
     int removed = 0;
 
     uint32_t *candidates = malloc(solid_qt->nedges * sizeof(*candidates));
