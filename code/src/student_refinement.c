@@ -28,14 +28,6 @@ int initialize_uniform_size_field(mesh_st *mesh){
     return 0;
 }
     
-/*
-"We first implemented a naive adaptation strategy based on 
-a prescribed size field specific to the vortex test case.
-We then generalized the refinement using a Chew-inspired procedure that:
-- detects poorly shaped or oversized triangles,
-- checks whether their circumcenters encroach protected boundary segments,
-- and inserts either Steiner points or boundary split points accordingly.
-*/
 
 // ======== ADAPTIVE SIZE FIELD =========
 int update_size_field(mesh_st *mesh, boundary_st *boundary, quadtree_st *qt){
@@ -331,12 +323,9 @@ uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint3
     // Initialize the target size field.
     // The size field is read before the refinement for alpha shape computation, so we need to initialize it before the refinement.
     // It's being done in student_triangulation.c
-    //if (initialize_naive_size_field(mesh) != 0) {
+    // if (initialize_naive_size_field(mesh) != 0) {
     //    return 0;
     //}
-
-    // As I understood it pfields is the data (speed, pressure) at each node
-    // Because we are adding nodes we need to interpolate this data at the new nodes
 
     const uint32_t max_added_nodes = 32; // arbitrary, to avoid infinite loops
     double *pfields = NULL;
