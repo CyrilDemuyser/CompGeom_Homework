@@ -320,13 +320,7 @@ void interpolate_fields_insertion(mesh_st *mesh, double **fields, uint32_t nfiel
 
 // Main Chew refinement function
 uint32_t mesh_adapt(mesh_st* mesh, boundary_st* boundary, double** fields, uint32_t const nfields){
-    // Initialize the target size field.
-    // The size field is read before the refinement for alpha shape computation, so we need to initialize it before the refinement.
-    // It's being done in student_triangulation.c
-    // if (initialize_naive_size_field(mesh) != 0) {
-    //    return 0;
-    //}
-
+    
     const uint32_t max_added_nodes = 32; // arbitrary, to avoid infinite loops
     double *pfields = NULL;
 
